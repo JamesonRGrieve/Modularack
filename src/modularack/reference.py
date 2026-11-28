@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The reference set: every rack width at every height, plus a printed rack of each width.
 
-10 in and 19 in chassis carry drive bays; the two Modularack widths (14.5 in, whose screwed box takes an
-ATX board, and 15 in, whose tool-less box does) carry the compact ATX layout: the power supply on its edge
+10 in and 19 in chassis carry drive bays; Modularack's own 15 in width (the narrowest round size whose
+tool-less box takes an ATX board; its screwed box does too) carries the compact ATX layout: the power supply on its edge
 in front of the board with its fan facing out, an intake fan and a power button beside it. A 19 in E-ATX
 server takes the deepest board.
 
@@ -29,7 +29,6 @@ from .standards import (
     E_ATX,
     MINI_ITX,
     RACK_10_INCH,
-    RACK_14_5_INCH,
     RACK_15_INCH,
     RACK_19_INCH,
     RackStandard,
@@ -46,7 +45,7 @@ RACK_19_INCH_UNITS = 12
 RACK_19_INCH_DEPTH = 600.0
 RACK_MID_UNITS = 12
 RACK_MID_DEPTH = 600.0
-"""The 14.5 in and 15 in printed racks: deep enough for the compact ATX chassis."""
+"""The 15 in printed rack: deep enough for the compact ATX chassis."""
 COMPACT_FAN = 120
 COLUMNS_3_5_19_INCH = (0, 4, 8)
 COLUMNS_2_5_19_INCH = (0, 3, 6, 9)
@@ -249,15 +248,14 @@ def reference_builders() -> dict[str, Callable[[], Component]]:
     builders["rails_r720_hole"] = partial(ServerRails, sacrifice=Sacrifice.HOLE)
     builders["shelf_19in"] = partial(ServerRails, shelf=True)
     builders["coupons"] = _coupons
-    # The compact ATX layout: screwed at 14.5 in, tool-less at 15 in (fully: drawers, pinned sleds, one-piece
+    # The compact ATX layout at 15 in: screwed, and tool-less (fully: drawers, pinned sleds, one-piece
     # hook corners).
-    builders["chassis_14.5in_4U_atx"] = partial(chassis_compact_atx, RACK_14_5_INCH, False)
+    builders["chassis_15in_4U_atx"] = partial(chassis_compact_atx, RACK_15_INCH, False)
     builders["chassis_15in_4U_atx_toolless"] = partial(
         chassis_compact_atx, RACK_15_INCH, True, EarStyle.HOOK, True, toolless_modules=True
     )
     builders["chassis_19in_4U_eatx"] = chassis_19_inch_eatx
     builders[f"rack_10in_{RACK_10_INCH_UNITS}U"] = printed_rack_10_inch
-    builders[f"rack_14.5in_{RACK_MID_UNITS}U"] = partial(PrintedRack, RACK_14_5_INCH, RACK_MID_UNITS, RACK_MID_DEPTH)
     builders[f"rack_15in_{RACK_MID_UNITS}U"] = partial(PrintedRack, RACK_15_INCH, RACK_MID_UNITS, RACK_MID_DEPTH)
     builders[f"rack_19in_{RACK_19_INCH_UNITS}U"] = printed_rack_19_inch
     return builders

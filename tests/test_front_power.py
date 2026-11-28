@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The 14.5 and 15 in widths and the front power supply: which box takes an ATX board, the I/O aperture clear
+"""The 15 in width and the front power supply: which boxes take an ATX board, the I/O aperture clear
 of the rear wall's end, and the supply's screws on its face turned (not mirrored)."""
 
 import pytest
@@ -14,7 +14,6 @@ from modularack.standards import (
     ATX,
     ATX_PSU,
     E_ATX,
-    RACK_14_5_INCH,
     RACK_15_INCH,
     RACK_19_INCH,
     MotherboardFormFactor,
@@ -29,8 +28,6 @@ def _fits(rack: RackStandard, width: float) -> bool:
 @pytest.mark.parametrize(
     ("rack", "toolless", "fits"),
     [
-        (RACK_14_5_INCH, False, True),
-        (RACK_14_5_INCH, True, False),
         (RACK_15_INCH, True, True),
         (RACK_15_INCH, False, True),
     ],
@@ -44,7 +41,7 @@ def test_the_new_widths_take_an_atx_box(rack: RackStandard, toolless: bool, fits
 
 @pytest.mark.parametrize(
     ("rack", "board", "toolless"),
-    [(RACK_14_5_INCH, ATX, False), (RACK_15_INCH, ATX, True), (RACK_19_INCH, E_ATX, True)],
+    [(RACK_15_INCH, ATX, False), (RACK_15_INCH, ATX, True), (RACK_19_INCH, E_ATX, True)],
 )
 def test_the_aperture_stays_clear_of_the_rear_wall_end(
     rack: RackStandard, board: MotherboardFormFactor, toolless: bool
@@ -86,7 +83,7 @@ def test_the_compact_atx_layout() -> None:
 
 @pytest.mark.parametrize(
     ("name", "rack"),
-    [("chassis_14.5in_4U_atx", RACK_14_5_INCH), ("chassis_15in_4U_atx_toolless", RACK_15_INCH)],
+    [("chassis_15in_4U_atx", RACK_15_INCH), ("chassis_15in_4U_atx_toolless", RACK_15_INCH)],
 )
 def test_the_new_widths_fill_their_rack(name: str, rack: RackStandard) -> None:
     chassis = reference_builders()[name]()

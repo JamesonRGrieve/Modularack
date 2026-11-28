@@ -39,7 +39,7 @@ def test_a_configuration_builds_or_is_refused(config: Config) -> None:
     "config",
     [
         Config("15in", 4, "atx", EarStyle.SCREW, False, Support.NONE, Toolless.FULL, Power.FRONT),
-        Config("14.5in", 4, "atx", EarStyle.SCREW, False, Support.NONE, Toolless.NONE, Power.FRONT),
+        Config("15in", 4, "atx", EarStyle.SCREW, False, Support.NONE, Toolless.NONE, Power.FRONT),
         Config("19in", 4, "e-atx", EarStyle.HOOK, True, Support.KNEE_2, Toolless.FULL, Power.REAR),
         Config("10in", 2, "mini-itx", EarStyle.SNAP, True, Support.KNEE_2, Toolless.FULL, Power.NONE),
         Config("19in", 3, "mini-itx", EarStyle.SCREW, False, Support.REAR, Toolless.NONE, Power.REAR),

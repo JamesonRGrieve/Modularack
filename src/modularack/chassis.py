@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""A 1U-4U rack chassis for 10 in, 14.5 in, 15 in or 19 in racks, built entirely from printed plates.
+"""A 1U-4U rack chassis for 10 in, 15 in or 19 in racks, built entirely from printed plates.
 
 Structure and load path:
 
@@ -1408,7 +1408,7 @@ def io_reach(board: MotherboardFormFactor) -> float:
 def board_floor_width(board: MotherboardFormFactor, toolless_box: bool = False) -> float:
     """The narrowest floor (`RackChassis.floor_width`) that takes `board` across the box, its I/O at the rear
     wall: the board against the left wall (less BOARD_SIDE_CLEARANCE), its aperture `rear_end_margin` from the
-    right. A rack width takes the board when its floor is at least this wide; it sets the 14.5 and 15 in widths."""
+    right. A rack width takes the board when its floor is at least this wide; it sets the 15 in width."""
     inset = toolless.WALL_INSET if toolless_box else 0.0
     inner = max(
         board.width + 2 * BOARD_SIDE_CLEARANCE,

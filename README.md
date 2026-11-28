@@ -1,7 +1,7 @@
 # Modularack
 
 A modular rack system you can print on a 250 x 210 mm bed: 1U to 4U chassis for 10 in
-(micro), 14.5 in, 15 in and 19 in (full-size) racks, hot-swap drive bays, motherboard and power supply mounts,
+(micro), 15 in and 19 in (full-size) racks, hot-swap drive bays, motherboard and power supply mounts,
 fan grilles, a fully printed rack frame to put them in, and adjustable rails and shelves for
 commercial servers in four-post racks. Every part prints without supports, and every connection
 between parts comes apart again: a screw you can undo, or for square-hole racks a hook or a
@@ -15,10 +15,10 @@ drive dimensions, the SFF-8323 / SFF-8223 drive connector position, and fan scre
 
 ## What you can build
 
-- **Rack widths** (`standards.RACK_*`): 10 in and 19 in, plus two of Modularack's own, sized for an ATX
+- **Rack widths** (`standards.RACK_*`): 10 in and 19 in, plus Modularack's own **15 in**, sized for an ATX
   board's 12 in rear edge (its I/O cutout runs another 2.4 mm past the board, and the rear wall needs plastic
-  beside it): **14.5 in**, whose screwed box takes ATX, and **15 in**, whose tool-less box does. No rack is
-  sold at those widths; `PrintedRack` prints one.
+  beside it): the narrowest round size whose tool-less box takes ATX, and the screwed box fits it too, so one
+  rack and one panel set serve both. No rack is sold at that width; `PrintedRack` prints one.
 - **Chassis** (`RackChassis`): any of those widths, 1U to 4U, any depth. The front is a grid of
   12 columns by one row per U, filled with modules:
   - `DriveBay(drive)`: tool-less hot-swap bays for 3.5 in (`DRIVE_3_5`) and 2.5 in drives
@@ -123,7 +123,7 @@ drive dimensions, the SFF-8323 / SFF-8223 drive connector position, and fan scre
 
 `src/modularack/reference.py` has a reference design for every width and height, and the compact ATX
 layout: 4U, the supply on its edge in front of the board, a 120 mm intake fan and a power button beside it
-(`chassis_14.5in_4U_atx` screwed; `chassis_15in_4U_atx_toolless` fully tool-less), plus a 19 in 4U E-ATX server
+(`chassis_15in_4U_atx` screwed; `chassis_15in_4U_atx_toolless` fully tool-less, both 15 in), plus a 19 in 4U E-ATX server
 (`chassis_19in_4U_eatx`) and printed racks of every width.
 
 **Every configuration** (`matrix`): rack width x height x board x ear style x

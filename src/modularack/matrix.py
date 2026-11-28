@@ -10,7 +10,7 @@ combination. `Config.chassis()` builds one, filled the same way every time:
 - then, row by row, a 3.5 in bay wherever one fits, else a 2.5 in bay, and blanks in what is left.
 
 That fill is the heaviest the front grid takes, so a configuration that carries it carries any lighter
-fill. A combination the parts can't make (an ATX board in a 10 in box, a tool-less ATX box at 14.5 in, a front
+fill. A combination the parts can't make (an ATX board in a 10 in box, a front
 supply in 2U) is refused with a ValueError, and `build_matrix` records the reason.
 
 `uv run python -m modularack.matrix [--render] [--fea] [--jobs N] [--only SUBSTRING]` builds and checks
@@ -48,7 +48,6 @@ from .standards import (
     MICRO_ATX,
     MINI_ITX,
     RACK_10_INCH,
-    RACK_14_5_INCH,
     RACK_15_INCH,
     RACK_19_INCH,
     MotherboardFormFactor,
@@ -58,7 +57,7 @@ from .web import PostChannel
 
 logger = logging.getLogger(__name__)
 
-RACKS: dict[str, RackStandard] = {r.name: r for r in (RACK_10_INCH, RACK_14_5_INCH, RACK_15_INCH, RACK_19_INCH)}
+RACKS: dict[str, RackStandard] = {r.name: r for r in (RACK_10_INCH, RACK_15_INCH, RACK_19_INCH)}
 BOARDS: dict[str, MotherboardFormFactor | None] = {
     "none": None,
     "mini-itx": MINI_ITX,
@@ -68,7 +67,7 @@ BOARDS: dict[str, MotherboardFormFactor | None] = {
     "ssi-ceb": CEB,
     "ssi-eeb": EEB,
 }
-DEPTHS = {RACK_10_INCH.name: 380.0, RACK_14_5_INCH.name: 470.0, RACK_15_INCH.name: 470.0, RACK_19_INCH.name: 470.0}
+DEPTHS = {RACK_10_INCH.name: 380.0, RACK_15_INCH.name: 470.0, RACK_19_INCH.name: 470.0}
 """The shortest depth each width is built at; a board behind deep modules makes it deeper."""
 REAR_SPAN = (520.0, 640.0)
 OUTPUT_DIR = Path("build/matrix")
