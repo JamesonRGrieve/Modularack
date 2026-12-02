@@ -214,11 +214,9 @@ def reference_builders() -> dict[str, Callable[[], Component]]:
     for units in range(MIN_UNITS, MAX_UNITS + 1):
         builders[f"chassis_10in_{units}U"] = partial(chassis_10_inch, units)
         builders[f"chassis_19in_{units}U"] = partial(chassis_19_inch, units)
-    # Square-hole racks: tool-less hook ears, on the smallest (worst-case) chassis of each width.
+    # Square-hole racks: a tool-less hook ear on the smallest (worst-case) 10 in chassis. The unbraced ones
+    # that fail are in failed_experiments().
     builders["chassis_10in_1U_hook"] = partial(chassis_10_inch, 1, EarStyle.HOOK)
-    builders["chassis_19in_1U_hook"] = partial(chassis_19_inch, 1, EarStyle.HOOK)
-    builders["chassis_10in_1U_snap"] = partial(chassis_10_inch, 1, EarStyle.SNAP)
-    builders["chassis_19in_1U_snap"] = partial(chassis_19_inch, 1, EarStyle.SNAP)
     # The strongest two-post set-ups: one-piece upright corners propped by knee braces.
     builders["chassis_19in_1U_snap_braced"] = partial(chassis_19_inch, 1, EarStyle.SNAP, True, 2)
     builders["chassis_10in_2U_screw_braced"] = partial(chassis_10_inch, 2, EarStyle.SCREW, True, 1)
@@ -226,7 +224,6 @@ def reference_builders() -> dict[str, Callable[[], Component]]:
     builders["chassis_19in_1U_hook_web"] = chassis_19_inch_web_clamped
     # Tool-less boxes: walls on floor dovetails, a latched rear wall, a sliding latched cover.
     builders["chassis_10in_2U_toolless"] = partial(chassis_10_inch, 2, EarStyle.HOOK, True, toolless_box=True)
-    builders["chassis_19in_2U_toolless"] = partial(chassis_19_inch, 2, EarStyle.SNAP, toolless_box=True)
     # Fully tool-less: one-piece hook corners (braced two units down for a two-post rack), and no screws
     # between panels, in the modules or on the drives.
     builders["chassis_19in_2U_drawers"] = partial(
@@ -258,4 +255,30 @@ def reference_builders() -> dict[str, Callable[[], Component]]:
     builders[f"rack_10in_{RACK_10_INCH_UNITS}U"] = printed_rack_10_inch
     builders[f"rack_15in_{RACK_MID_UNITS}U"] = partial(PrintedRack, RACK_15_INCH, RACK_MID_UNITS, RACK_MID_DEPTH)
     builders[f"rack_19in_{RACK_19_INCH_UNITS}U"] = printed_rack_19_inch
+    return builders
+
+
+FAILED_EXPERIMENTS: dict[str, str] = {
+    "chassis_19in_1U_hook": "Unbraced rigid hook ears: under x2 across the layers in a two-post rack "
+    "(x1.23; x1.53 with pegs printed lying down).",
+    "chassis_19in_1U_snap": "Unbraced snap ears: under x2 even along the layers in a two-post rack (x0.96), "
+    "so no print orientation saves them.",
+    "chassis_10in_1U_snap": "Unbraced snap ears: under x2 across the layers in a two-post rack (x1.22; x1.57 with pegs "
+    "printed lying down).",
+    "chassis_19in_2U_toolless": "Unbraced snap ears on a tool-less box: under x2 across the layers in a two-post rack "
+    "(x1.48 at best).",
+}
+"""Designs that were tried and don't pass x2: square-hole ears with nothing propping them. They pass in a
+four-post rack, or with a knee brace, web clamp or rear supports (the reference designs that have one)."""
+
+
+def failed_experiments() -> dict[str, Callable[[], Component]]:
+    """The failed designs by name, still buildable so their results can be reproduced."""
+    builders: dict[str, Callable[[], Component]] = {
+        "chassis_19in_1U_hook": partial(chassis_19_inch, 1, EarStyle.HOOK),
+        "chassis_19in_1U_snap": partial(chassis_19_inch, 1, EarStyle.SNAP),
+        "chassis_10in_1U_snap": partial(chassis_10_inch, 1, EarStyle.SNAP),
+        "chassis_19in_2U_toolless": partial(chassis_19_inch, 2, EarStyle.SNAP, toolless_box=True),
+    }
+    assert builders.keys() == FAILED_EXPERIMENTS.keys()
     return builders

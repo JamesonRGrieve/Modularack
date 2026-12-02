@@ -254,7 +254,9 @@ pegs and rigid hooks as separate parts printed lying on their side, seated 4.5-7
 the layers from x1.23 to x1.53 and the 10 in 1U snap from x1.22 to x1.57. The limit then moves to the
 ear around the joint screws and the spring hook's cut, and a flange round each peg's root doesn't move
 it further. The 19 in 1U snap ear is under x2 even along the layers (x0.96), so no print orientation
-saves it. Lying-down pegs are a margin, not a replacement for the brace. The brace's strut itself
+saves it. Lying-down pegs are a margin, not a replacement for the brace. The unbraced 19 in 1U hook, 19 in
+1U snap, 10 in 1U snap and 19 in 2U tool-less snap designs are therefore no longer reference designs: they
+are kept, still buildable, as failed experiments (`reference.failed_experiments()`, and on modularack.dev). The brace's strut itself
 carries at most 341 N (19 in 4U, anchor one unit down): x21 on strength and x7.8 on buckling.
 The web clamp holds the chassis up 79 mm behind the ears, so it carries 2.9 times the side's share of
 the weight (the ears then hold the front down); its grip (two faces of PLA on painted steel at a
@@ -334,6 +336,19 @@ the lower of the glass transition's onset and the heat deflection temperature. R
 near Tg, so the middle of the range is under-rated. These are short-term factors: a loaded part near its
 softening point also creeps, so in PLA set a thermal alarm well under the first temperature its design falls
 below x2 (the report gives that step for every design and material).
+
+**Expansion against the rack.** `uv run python -m modularack.cte` takes each chassis in a rack of another material
+(steel, aluminium, or a rack printed in any of the six filaments), fitted at 23 C. No filament data sheet gives an
+expansion coefficient, so PLA (79), PETG (79.8) and ABS (96 um/m.K) are measured on printed parts (Materials 2024,
+PMC11433601) and ASA (98), PC (69) and nylon (95) are handbook values. Warmer, a 19 in chassis tries to grow
+0.45-0.7 mm across a steel rack's posts by 40 C, a 10 in one about half that. Held with no slip, that squeeze is
+small (x6.6 or better in every filament to 50 C), but the floor, taken as a bare plate with the modules and walls
+ignored, is what limits it. Screwed ears are taken as held tight, with no play: the floor reaches its buckling
+strain at 35-40 C in a 19 in chassis and 45-55 C in a 10 in one. Square-hole ears keep 0.5 mm of running
+clearance across the posts even in a rack at the narrow end of its spread, which lifts that to 50-60 C at 19 in;
+a 10 in one holds until the filament softens (ABS and ASA, which expand most, to 70 C). So a screwed chassis
+relies on its screws letting the ears slip a few tenths of a millimetre in their slots when it warms. A rack
+printed in the chassis's own filament has no mismatch at all.
 
 ### As printed
 

@@ -50,7 +50,7 @@ from .hooks import (
 from .infill import EMPTY_CORE, split, voigt_core, wall_section_modulus
 from .plate import Plate, Slot, ThroughHole
 from .print_settings import PrintSettings
-from .reference import reference_builders
+from .reference import failed_experiments, reference_builders
 from .sled import Sled
 from .standards import DRIVE_3_5, PANEL_HEIGHT_DEDUCTION, POST_INNER_EDGE_TO_HOLE, RACK_UNIT, U_HOLE_OFFSETS
 from .web import CLEARANCE as WEB_CLEARANCE
@@ -1001,6 +1001,7 @@ def main() -> None:
     material, ratio = MATERIALS[args.material], args.layer_modulus
     builders = reference_builders()
     names = args.names or [n for n in builders if n.startswith("chassis_")]
+    builders |= failed_experiments()  # checked only when named
     failed = False
     for name in names:
         design = builders[name]()

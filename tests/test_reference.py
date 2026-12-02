@@ -11,7 +11,7 @@ from modularack.chassis import EAR_HOLES_PER_UNIT, EAR_THICKNESS, SEAM_STAGGER, 
 from modularack.checks import check
 from modularack.plate import Boss, Plate, Slot
 from modularack.rack import PrintedRack
-from modularack.reference import reference_builders
+from modularack.reference import FAILED_EXPERIMENTS, failed_experiments, reference_builders
 from modularack.sled import Sled
 from modularack.standards import (
     ATX,
@@ -38,6 +38,19 @@ def test_reference_design_is_printable_and_assembles(name: str) -> None:
     assert report.off_bed == []
     assert report.invalid == []
     assert report.needs_support == []
+    assert report.interferences == []
+
+
+def test_failed_experiments_are_not_reference_designs() -> None:
+    assert not DESIGNS.keys() & FAILED_EXPERIMENTS.keys()
+    assert failed_experiments().keys() == FAILED_EXPERIMENTS.keys()
+
+
+@pytest.mark.parametrize("name", list(FAILED_EXPERIMENTS))
+def test_failed_experiment_still_builds(name: str) -> None:
+    report = check(failed_experiments()[name]())
+    assert report.parts > 0
+    assert report.invalid == []
     assert report.interferences == []
 
 

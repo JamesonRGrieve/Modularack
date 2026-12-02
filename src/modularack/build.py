@@ -23,7 +23,7 @@ from build123d import export_step, export_stl
 from .chassis import RackChassis
 from .checks import check
 from .component import Component
-from .reference import reference_builders
+from .reference import failed_experiments, reference_builders
 from .render import render_views
 
 logger = logging.getLogger(__name__)
@@ -64,6 +64,7 @@ def main() -> None:
     output_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_OUTPUT_DIR
     builders = reference_builders()
     names = sys.argv[2:] or list(builders)
+    builders |= failed_experiments()  # built only when named
     unknown = [n for n in names if n not in builders]
     if unknown:
         raise SystemExit(f"Unknown design(s): {', '.join(unknown)}. Known: {', '.join(builders)}")

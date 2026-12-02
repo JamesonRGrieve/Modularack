@@ -1,0 +1,12 @@
+site_name: Modularack
+site_url: https://modularack.dev/
+site_description: Modular, 3D-printable rack system for 10, 15 and 19 in racks
+repo_url: https://github.com/JamesonRGrieve/Modularack
+docs_dir: build/docs
+site_dir: build/site
+theme:
+  name: material
+nav:
+  - Home: index.md
+  - Reference designs: designs.md
+  - Failed experiments: failed-experiments.md
