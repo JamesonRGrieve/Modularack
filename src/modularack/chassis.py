@@ -53,7 +53,7 @@ from .hooks import (
     spring_housing_depth,
 )
 from .joints import EDGE_JOINT_END_MARGIN, Hardware, LapFastening, edge_joint, edge_positions, lap_joint
-from .layout import MK3S_BED, Bed, Panel
+from .layout import DEFAULT_BED, PUZZLE_SPLICE, SPLICE, Bed, Panel
 from .plate import Boss, BossPocket, Edge, Feature, Frame, Plate, RectCut, Rib, Slot, ThroughHole, feature_extent
 from .power import PowerSupplyBay
 from .print_settings import SOLID
@@ -162,7 +162,7 @@ class RackChassis(Component):
     units: int
     depth: float
     motherboard: MotherboardFormFactor | None = None
-    bed: Bed = MK3S_BED
+    bed: Bed = DEFAULT_BED
     alternate_holes: frozenset[MountingHole] = frozenset()
     """SSI EEB/CEB alternate locations (F', H', ...) the chosen board uses, added to its legacy holes."""
     ear_style: EarStyle = EarStyle.SCREW
@@ -180,6 +180,8 @@ class RackChassis(Component):
     """Front modules as drawers (`toolless`): dovetail tabs on their side plates slide in rails from the
     floor's (or the shelf's) front edge, and a sprung detent holds them home. No screws hold them in, and
     they come out with the cover on. Shelves thicken to the floor's thickness to take the rails."""
+    puzzle_seams: bool = False
+    """Join oversize panels' segments with jigsaw knobs (`puzzle`) instead of screwed splice strips."""
     toolless_sleds: bool = False
     """Drive sleds hold their drives on printed pins (`sled`) instead of four screws each."""
     toolless_cover: bool = False
@@ -209,6 +211,7 @@ class RackChassis(Component):
         Component.__init__(self, f"chassis_{self.rack.name}_{self.units}U")
         if self.toolless_box:
             self.toolless_cover = True
+        self.splice = PUZZLE_SPLICE if self.puzzle_seams else SPLICE
         self.floor_width = self.rack.opening - 2 * SIDE_CLEARANCE
         self.wall_inset = toolless.WALL_INSET if self.toolless_box else 0.0
         self.width = self.floor_width - 2 * self.wall_inset
@@ -463,6 +466,7 @@ class RackChassis(Component):
             floor_keep_u,
             floor_keep_v,
             Vector(0, 0, -1),
+            splice=self.splice,
         )
         # The side walls run the chassis's full height, so a corner can print upright in one piece with
         # its ear (one_piece); the cover sits between them.
@@ -485,6 +489,7 @@ class RackChassis(Component):
             [],
             cover_keep_v,
             Vector(0, 0, 1),
+            splice=self.splice,
         )
         # Stagger wall seams against floor and cover seams so every seam is bridged by a continuous panel.
         box_seams = self.floor.seams_u + self.cover.seams_u
@@ -504,6 +509,8 @@ class RackChassis(Component):
             left_keep,
             explode_direction=Vector(0, 1, 0),
             reserve_start=reserve,
+            seams_from_start=True,
+            splice=self.splice,
         )
         self.right_wall = Panel(
             f"{self.name}_right_wall",
@@ -515,6 +522,8 @@ class RackChassis(Component):
             right_keep,
             explode_direction=Vector(0, -1, 0),
             reserve_end=reserve,
+            seams_from_start=True,
+            splice=self.splice,
         )
         self.rear_wall = Panel(
             f"{self.name}_rear_wall",
@@ -525,6 +534,7 @@ class RackChassis(Component):
             self.bed,
             self._aperture_keepout(),
             explode_direction=Vector(1, 0, 0),
+            splice=self.splice,
         )
         for panel in (self.floor, self.cover, self.left_wall, self.right_wall, self.rear_wall):
             self.add_child(panel)

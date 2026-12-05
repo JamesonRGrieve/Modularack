@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from build123d import Box, Part, Plane, Polygon, Pos, extrude
 
-from . import lid
+from . import lid, relief
 from .plate import Feature, Plate, RectCut
 
 WALL_INSET = 3.0
@@ -91,7 +91,10 @@ class FloorSocket(Feature):
         ]
         window = [(-1.0, -c), (reach, -c), (reach, lid.TAB_TOP + c), (-1.0, lid.TAB_TOP + c)]
         part = _prism_vw(self._floor(plate, groove), *sorted(self.lock))
-        return part + _prism_vw(self._floor(plate, window), *sorted(self.window))
+        part += _prism_vw(self._floor(plate, window), *sorted(self.window))
+        # Mouse ears in the groove's three inner corners and the window's two.
+        part += relief.along_u(plate, self._floor(plate, groove[1:4]), *self.lock)
+        return part + relief.along_u(plate, self._floor(plate, window[1:3]), *self.window)
 
     def extent(self, plate: Plate) -> tuple[tuple[float, float, float, float] | None, tuple[float, float]]:
         c = lid.CLEARANCE
@@ -181,7 +184,8 @@ class RailGroove(Feature):
         drop = c * math.sqrt(2)
         groove = [(-1.0, -c), (reach, -c), (reach, top + u + c), (u + c - drop, top + u + c), (-1.0, top - 1 + drop)]
         points = [(self.edge_v + self.sign * z, plate.thickness - p) for p, z in groove]
-        return _prism_vw(points, *sorted(self.lock))
+        # Mouse ears in the groove's three inner corners.
+        return _prism_vw(points, *sorted(self.lock)) + relief.along_u(plate, points[1:4], *self.lock)
 
     def extent(self, plate: Plate) -> tuple[tuple[float, float, float, float] | None, tuple[float, float]]:
         c = lid.CLEARANCE

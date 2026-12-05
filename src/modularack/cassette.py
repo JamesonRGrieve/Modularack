@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from build123d import Part, Pos, Vector
 
 from .component import Component
+from .grille import Grille, GrillePattern
 from .joints import Hardware, edge_joint
 from .passthrough import (
     COLLAR_CLEARANCE,
@@ -204,11 +205,17 @@ class Blank(ModuleKind):
 
 @dataclass
 class Vent(Blank):
-    """A face plate with vertical vent slots between its fixings."""
+    """A face plate with a vent between its fixings: a honeycomb (the default), Voronoi cells, or plain
+    vertical slots (`grille`)."""
+
+    pattern: GrillePattern = GrillePattern.HEX
 
     def decorate(self, face: Plate) -> None:
         start = SIDE_THICKNESS + VENT_MARGIN
         end = face.length - SIDE_THICKNESS - VENT_MARGIN
+        if self.pattern is not GrillePattern.SLOTS:
+            face.add(Grille(start, VENT_MARGIN, end, face.width - VENT_MARGIN, self.pattern))
+            return
         count = int((end - start) // VENT_SLOT_PITCH)
         for k in range(count):
             u = start + k * VENT_SLOT_PITCH

@@ -33,7 +33,7 @@ from build123d import Box, Location, Part, Plane, RegularPolygon, Vector, extrud
 
 from .component import Component
 from .hooks import HOOK_VERTICAL_CLEARANCE, SQUARE_HOLE
-from .layout import MK3S_BED, Bed
+from .layout import DEFAULT_BED, Bed
 from .standards import RACK_19_INCH, RACK_UNIT, U_HOLE_OFFSETS, RackStandard
 
 GRAVITY = 9.81e-3
@@ -370,7 +370,7 @@ class ServerRails(Component):
         span: tuple[float, float] = (690.0, 750.0),
         sacrifice: Sacrifice = Sacrifice.UNIT,
         rack: RackStandard = RACK_19_INCH,
-        bed: Bed = MK3S_BED,
+        bed: Bed = DEFAULT_BED,
         shelf: bool = False,
     ) -> None:
         super().__init__(f"rails_{server.name.split()[-1].lower()}_{sacrifice.value}")

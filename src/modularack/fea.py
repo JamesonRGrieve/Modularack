@@ -62,7 +62,11 @@ logger = logging.getLogger(__name__)
 
 GMSH = os.environ.get("MODULARACK_GMSH", "/opt/gmsh-4.15.2-Linux64/bin/gmsh")
 CCX = os.environ.get("MODULARACK_CCX", "/opt/calculix-freecad-1.1.4/bin/ccx")
-SOLVER_TIMEOUT = 1800
+SOLVER_TIMEOUT = int(os.environ.get("MODULARACK_SOLVER_TIMEOUT", "1800"))
+"""Seconds for one gmsh or CalculiX run. The iterative solver needs far longer on a 3U/4U one-piece corner."""
+CCX_SOLVER = os.environ.get("MODULARACK_CCX_SOLVER", "")
+"""CalculiX's equation solver for the static step (e.g. ITERATIVE CHOLESKY); empty keeps its default, SPOOLES,
+whose memory grows steeply with the mesh (47 GB on a 10 in 4U ear)."""
 MESH_SIZE = 1.5
 """Largest tetrahedron edge, mm."""
 MESH_RETRY_SCALE = 0.85
@@ -343,7 +347,7 @@ def _write_deck(
         lines += ["*SPRING, ELSET=ESPRING", "", f"{springs.stiffness / len(springs.ends):{DECK_FORMAT}}"]
     lines += [
         "*STEP",
-        "*STATIC",
+        f"*STATIC, SOLVER={CCX_SOLVER}" if CCX_SOLVER else "*STATIC",
         "*BOUNDARY",
         *(["FIXED,1,3,0.0"] if fixed else []),
         *(["GROUND,1,3,0.0"] if springs else []),

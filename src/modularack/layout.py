@@ -12,10 +12,13 @@ segment alike.
 from __future__ import annotations
 
 import math
+import os
 from dataclasses import dataclass, field
+from enum import StrEnum
 
 from build123d import Part, Vector
 
+from . import puzzle
 from .component import Component
 from .fasteners import INSERT_M3_SHORT, M3_CLEARANCE, M3_COUNTERSINK_DIAMETER, screw_length
 from .plate import Face, Frame, Plate, RectCut, ThroughHole, TopPocket
@@ -43,12 +46,36 @@ class Bed:
         flat_fits = (a <= self.usable_x and b <= self.usable_y) or (a <= self.usable_y and b <= self.usable_x)
         return flat_fits and h <= self.z
 
+    @classmethod
+    def parse(cls, text: str) -> Bed:
+        """A bed from "X x Y x Z" in mm, e.g. "350x350x350" (a margin of 5 mm is kept inside it)."""
+        try:
+            x, y, z = (float(part) for part in text.lower().replace(" ", "").split("x"))
+        except ValueError:
+            raise ValueError(f"A bed is XxYxZ in mm, e.g. 350x350x350; got {text!r}") from None
+        if min(x, y, z) <= 0:
+            raise ValueError(f"Bed sizes must be positive, got {text!r}")
+        return cls(x, y, z)
+
 
 MK3S_BED = Bed()
+DEFAULT_BED = Bed.parse(os.environ["MODULARACK_BED"]) if os.environ.get("MODULARACK_BED") else MK3S_BED
+"""The printer every design is sized for: `MODULARACK_BED` (XxYxZ mm, e.g. a large-format 350x350x350), or the
+MK3S. Panels split into the fewest bed-sized segments, seams sit where the panel bends least, and the build
+packs every part onto the fewest plates (`plates`)."""
+
+
+class SeamStyle(StrEnum):
+    STRIP = "strip"
+    """A flush strip in rebates across the seam, screwed down into heat-set inserts."""
+    PUZZLE = "puzzle"
+    """Jigsaw knobs on the low segment's edge, dropped into ledged sockets in the high one (`puzzle`): no
+    screws."""
 
 
 @dataclass(frozen=True)
 class SpliceSpec:
+    style: SeamStyle = SeamStyle.STRIP
     width: float = 24.0
     thickness: float = 2.5
     clearance: float = 0.2
@@ -61,10 +88,18 @@ class SpliceSpec:
     @property
     def zone(self) -> float:
         """Half-width of the band around a seam that nothing else may use."""
+        if self.style is SeamStyle.PUZZLE:
+            return puzzle.REACH + puzzle.CLEARANCE + 2.0
         return self.width / 2 + self.clearance + 2.0
+
+    @property
+    def reach(self) -> float:
+        """How far a segment's joint stands out past its edge, which the bed must leave room for."""
+        return puzzle.REACH if self.style is SeamStyle.PUZZLE else 0.0
 
 
 SPLICE = SpliceSpec()
+PUZZLE_SPLICE = SpliceSpec(style=SeamStyle.PUZZLE)
 
 
 EXTRA_SEGMENTS_TO_TRY = 3
@@ -76,18 +111,22 @@ def plan_seams(
     keepouts: list[tuple[float, float]],
     zone: float,
     min_segment: float = 30.0,
+    from_start: bool = False,
 ) -> list[float]:
     """Seam positions that cut `length` into segments no longer than `max_segment`.
 
     A seam's band (position +/- zone) may not overlap any keepout interval. Seams start
     evenly spaced and slide to the nearest free position; if the keepouts leave no room,
     one more segment is tried, up to EXTRA_SEGMENTS_TO_TRY more.
+
+    `from_start`: the panel bends most at its start (a side wall at its ear), so make each segment from there
+    as long as the bed allows and push the seams as far back as they go, where the moment is least.
     """
     if length <= max_segment:
         return []
     fewest = math.ceil(length / max_segment)
     for count in range(fewest, fewest + EXTRA_SEGMENTS_TO_TRY + 1):
-        seams = _seams_for(length, max_segment, keepouts, zone, min_segment, count)
+        seams = _seams_for(length, max_segment, keepouts, zone, min_segment, count, from_start)
         if seams is not None:
             return seams
     raise ValueError(f"No seam layout clears the keepouts in a {length:.1f} mm panel")
@@ -103,6 +142,7 @@ def _seams_for(
     zone: float,
     min_segment: float,
     count: int,
+    from_start: bool = False,
 ) -> list[float] | None:
     def free(position: float) -> bool:
         return all(position + zone <= a or position - zone >= b for a, b in keepouts)
@@ -110,14 +150,19 @@ def _seams_for(
     seams: list[float] = []
     previous = 0.0
     for index in range(1, count):
-        ideal = length * index / count
+        # As far back as the bed allows (leaving the rest a legal length), or evenly spaced.
+        # From the start, leave each remaining segment at least half a bed: a stub at the far end has no room
+        # for what the far end carries (a latch pocket, a brace's socket).
+        floor = min(max_segment / 2, length / count)
+        ideal = min(previous + max_segment, length - (count - index) * floor) if from_start else length * index / count
         candidates = sorted(
             (
                 ideal + sign * offset * SEAM_SEARCH_STEP
                 for offset in range(int(max_segment / SEAM_SEARCH_STEP))
                 for sign in (1, -1)
             ),
-            key=lambda p: abs(p - ideal),
+            # From the start, a seam may only move forward of its ideal: back of it the segment is too long.
+            key=lambda p: (from_start and p > ideal, abs(p - ideal)),
         )
         chosen = next(
             (
@@ -143,7 +188,7 @@ class Panel(Component):
     width: float
     thickness: float
     frame: Frame
-    bed: Bed = MK3S_BED
+    bed: Bed = DEFAULT_BED
     keepouts_u: list[tuple[float, float]] = field(default_factory=list)
     keepouts_v: list[tuple[float, float]] = field(default_factory=list)
     explode_direction: Vector = field(default_factory=lambda: Vector(0, 0, 0))
@@ -152,23 +197,30 @@ class Panel(Component):
     """Bed length the first segment (at u = 0) must leave free: something printed with it (a one-piece ear)."""
     reserve_end: float = 0.0
     """The same for the last segment (at u = length)."""
+    seams_from_start: bool = False
+    """The panel bends most at u = 0 (a side wall at its ear): seams go as far back as the bed allows."""
 
     def __post_init__(self) -> None:
         Component.__init__(self, self.name)
         portrait = (self.bed.usable_x, self.bed.usable_y)
         landscape = (self.bed.usable_y, self.bed.usable_x)
-        best = min(
-            (portrait, landscape),
-            key=lambda m: math.ceil(self.length / m[0]) * math.ceil(self.width / m[1]),
-        )
+
+        def prints(m: tuple[float, float]) -> tuple[int, int]:
+            count = math.ceil(self.length / m[0]) * math.ceil(self.width / m[1])
+            # A side wall also wants the fewest seams along its length, which would cut across its bending.
+            return count, math.ceil(self.width / m[1]) if self.seams_from_start else 0
+
+        best = min((portrait, landscape), key=prints)
         # Plan along u as if the reserves were part of the panel, and keep seams out of them.
         start, end = self.reserve_start, self.reserve_end
         total = self.length + start + end
         keepouts_u = [(a + start, b + start) for a, b in self.keepouts_u]
         keepouts_u += [(-1.0, start)] if start else []
         keepouts_u += [(self.length + start, total + 1.0)] if end else []
-        self.seams_u = [seam - start for seam in plan_seams(total, best[0], keepouts_u, self.splice.zone)]
-        self.seams_v = plan_seams(self.width, best[1], self.keepouts_v, self.splice.zone)
+        reach = self.splice.reach
+        planned = plan_seams(total, best[0] - reach, keepouts_u, self.splice.zone, from_start=self.seams_from_start)
+        self.seams_u = [seam - start for seam in planned]
+        self.seams_v = plan_seams(self.width, best[1] - reach, self.keepouts_v, self.splice.zone)
         self.u_bounds = [0.0, *self.seams_u, self.length]
         self.v_bounds = [0.0, *self.seams_v, self.width]
         self.segments: dict[tuple[int, int], Plate] = {}
@@ -216,6 +268,9 @@ class Panel(Component):
         """
         s = self.splice
         i, j = index
+        if s.style is SeamStyle.PUZZLE:
+            self._join_puzzle(low, high, along_u, index)
+            return
         half = s.width / 2 + s.clearance
         depth = s.thickness
         if self.thickness - depth < INSERT_M3_SHORT.length:
@@ -269,3 +324,21 @@ class Panel(Component):
         self.add_child(strip)
         length = screw_length(strip.thickness, INSERT_M3_SHORT.length, low.thickness - depth)
         self.screws += [f"M3x{length} countersunk (ISO 10642)", INSERT_M3_SHORT.name] * (2 * len(stations))
+
+    def _join_puzzle(self, low: Plate, high: Plate, along_u: bool, index: tuple[int, int]) -> None:
+        """Knobs on `low`'s edge into sockets in `high` (`puzzle`). Stations keep clear of the panel's edges
+        and of a crossing seam's whole band, as a strip's ends do."""
+        s = self.splice
+        i, j = index
+        if along_u:
+            span, crossing_before, crossing_after = low.width, j > 0, j + 1 < len(self.v_bounds) - 1
+            seam = low.length
+        else:
+            span, crossing_before, crossing_after = low.length, i > 0, i + 1 < len(self.u_bounds) - 1
+            seam = low.width
+        start = s.zone if crossing_before else puzzle.END_MARGIN
+        end = s.zone if crossing_after else puzzle.END_MARGIN
+        for station in puzzle.stations(span, start, end):
+            low.add(puzzle.PuzzleKnob(seam, along_u, station))
+            low.add(puzzle.PuzzleRootRelief(seam, along_u, station))
+            high.add(puzzle.PuzzleSocket(0.0, along_u, station))

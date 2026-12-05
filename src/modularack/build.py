@@ -8,7 +8,11 @@
 - `assembled.png` and `exploded.png`: lit six-view sheets (three.js in headless Chromium) to check by eye; a
   chassis's assembled sheet draws its board and power supply as stand-ins, in amber;
 - `bom.txt`: printed parts plus every screw, insert and nut;
-- a line in `report.txt`: bed fit, validity, support-free and interference results.
+- `plates.txt`: every part packed onto the fewest plates of the bed (`plates`);
+- a line in `report.txt`: bed fit, validity, support-free and interference results, and the print count.
+
+The bed is `MODULARACK_BED` (XxYxZ mm, e.g. `MODULARACK_BED=350x350x350` for a large-format printer), or the
+MK3S: panels then split into the fewest segments that bed takes.
 """
 
 from __future__ import annotations
@@ -23,6 +27,8 @@ from build123d import export_step, export_stl
 from .chassis import RackChassis
 from .checks import check
 from .component import Component
+from .layout import DEFAULT_BED
+from .plates import describe, pack
 from .reference import failed_experiments, reference_builders
 from .render import render_views
 
@@ -54,9 +60,12 @@ def build_design(name: str, design: Component, output_dir: Path) -> str:
     render_views(shown, target / "assembled.png", f"{name} assembled")
     render_views(design.assemble(EXPLODE_DISTANCE), target / "exploded.png", f"{name} exploded")
     (target / "bom.txt").write_text(bill_of_materials(design, design.hardware))
-    report = check(design)
+    report = check(design, DEFAULT_BED)
     status = "clean" if report.clean else f"PROBLEMS {report}"
-    return f"{name}: {report.parts} parts, {status}"
+    plates = pack(design.printable_parts(), DEFAULT_BED) if report.clean else []
+    if plates:
+        (target / "plates.txt").write_text(describe(plates, DEFAULT_BED))
+    return f"{name}: {report.parts} parts on {len(plates)} plates, {status}"
 
 
 def main() -> None:

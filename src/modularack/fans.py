@@ -16,7 +16,7 @@ from build123d import Circle, Cylinder, HexLocations, Part, Pos, RegularPolygon,
 
 from .cassette import SIDE_THICKNESS, VENT_MARGIN, Blank, CassetteSlot
 from .component import Component
-from .layout import MK3S_BED, Bed
+from .layout import DEFAULT_BED, Bed
 from .plate import Feature, Frame, Plate
 from .standards import FAN_SCREW_CLEARANCE, FANS, FanSize
 
@@ -101,7 +101,7 @@ class FanPlate(Component):
     chassis's bed-sized panel segments (a 200 mm grille needs about 232 mm of segment, clear of seam bands),
     or any set of spare fans screwed to one plate."""
 
-    def __init__(self, name: str, sizes: int | tuple[int, ...], thickness: float = 3.0, bed: Bed = MK3S_BED) -> None:
+    def __init__(self, name: str, sizes: int | tuple[int, ...], thickness: float = 3.0, bed: Bed = DEFAULT_BED) -> None:
         super().__init__(name)
         self.sizes = (sizes,) if isinstance(sizes, int) else tuple(sizes)
         if not self.sizes:

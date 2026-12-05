@@ -10,7 +10,7 @@ from typing import Any
 from build123d import Shape
 
 from .component import Component
-from .layout import MK3S_BED, Bed
+from .layout import DEFAULT_BED, Bed
 from .printability import fits_bed, overhangs
 
 INTERFERENCE_LIMIT = 1.0
@@ -55,7 +55,7 @@ def interferences(assembly: Component) -> list[tuple[str, str, float]]:
     return found
 
 
-def check(assembly: Component, bed: Bed = MK3S_BED, with_interference: bool = True) -> Report:
+def check(assembly: Component, bed: Bed = DEFAULT_BED, with_interference: bool = True) -> Report:
     report = Report()
     for name, part in assembly.printable_parts().items():
         report.parts += 1

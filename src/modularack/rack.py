@@ -21,7 +21,7 @@ from build123d import Part, Vector
 from .component import Component
 from .fasteners import M6_NUT_ACROSS_CORNERS, M6_NUT_HEIGHT, RACK_SCREW_CLEARANCE
 from .joints import Hardware, edge_joint, edge_positions
-from .layout import MK3S_BED, Bed, Panel
+from .layout import DEFAULT_BED, Bed, Panel
 from .plate import Edge, Frame, HexPocket, Plate, ThroughHole
 from .standards import POST_INNER_EDGE_TO_HOLE, RACK_UNIT, RackStandard, rack_hole_heights
 
@@ -44,7 +44,7 @@ class PrintedRack(Component):
     units: int
     depth: float
     four_post: bool = True
-    bed: Bed = MK3S_BED
+    bed: Bed = DEFAULT_BED
 
     def __post_init__(self) -> None:
         if self.units < 1:

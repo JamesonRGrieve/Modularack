@@ -29,6 +29,7 @@ from dataclasses import dataclass
 
 from build123d import Part, Plane, Polygon, extrude
 
+from . import relief
 from .plate import Feature, Plate
 
 TAB_LENGTH = 12.0
@@ -142,7 +143,10 @@ class TabSocket(Feature):
         top = plate.width + 1 - self.floor_v
         window = [(-1.0, -c), (reach, -c - reach - 1), (reach, top), (-1.0, top)]
         part = _section(self._wall(plate, groove), *sorted(self.lock))
-        return part + _section(self._wall(plate, window), *sorted(self.window))
+        part += _section(self._wall(plate, window), *sorted(self.window))
+        # Mouse ears in the groove's two inner corners and the window's bottom one.
+        part += relief.along_u(plate, self._wall(plate, [groove[1], groove[2]]), *self.lock)
+        return part + relief.along_u(plate, self._wall(plate, [window[1]]), *self.window)
 
     def extent(self, plate: Plate) -> tuple[tuple[float, float, float, float] | None, tuple[float, float]]:
         u0 = min(*self.lock, *self.window)
@@ -166,7 +170,8 @@ class LatchPocket(Feature):
         c = CLEARANCE
         points = [(-1.0, -1.0 - c), (TOOTH + c, TOOTH), (TOOTH + c, TOOTH_HEIGHT + c), (-1.0, TOOTH_HEIGHT + c)]
         wall = [(self.floor_v + z, plate.thickness - p) for p, z in points]
-        return _section(wall, self.u0, self.u1)
+        # Mouse ears in the pocket's two inner corners.
+        return _section(wall, self.u0, self.u1) + relief.along_u(plate, wall[1:3], self.u0, self.u1)
 
     def extent(self, plate: Plate) -> tuple[tuple[float, float, float, float] | None, tuple[float, float]]:
         t = plate.thickness

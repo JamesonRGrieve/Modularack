@@ -21,6 +21,20 @@ SAMPLING_TOLERANCE_DEGREES = 0.05
 """Numerical slack only: samples are tessellation vertices, which lie exactly on the trimmed face."""
 BED_CONTACT_TOLERANCE = 0.05
 TESSELLATION_TOLERANCE = 0.05
+BRIDGE_WIDTH = 2.5
+"""A flat ceiling no wider than this (twice its area over its perimeter: a strip's width) prints as a short
+bridge: a label's strokes recessed into a face-down front, a narrow slot's roof."""
+
+
+def _narrow_ceiling(face: object) -> bool:
+    """A flat, face-down face narrow enough to bridge."""
+    from build123d import Face
+
+    assert isinstance(face, Face)
+    if face.geom_type.name != "PLANE" or face.normal_at().Z > -0.999:
+        return False
+    perimeter = sum(edge.length for edge in face.edges())
+    return perimeter > 0 and 2 * face.area / perimeter <= BRIDGE_WIDTH
 
 
 @dataclass(frozen=True)
@@ -49,7 +63,7 @@ def overhangs(part: Part) -> list[Overhang]:
             if limit > normal.Z and vertex.Z - bed > BED_CONTACT_TOLERANCE:
                 worst = min(worst, normal.Z)
                 height = min(height, vertex.Z - bed)
-        if worst < limit:
+        if worst < limit and not _narrow_ceiling(face):
             found.append(Overhang(face.area, worst, height))
     return found
 

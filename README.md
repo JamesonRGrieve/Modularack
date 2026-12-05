@@ -164,6 +164,14 @@ them, so the structure is arranged so the real loads run along the layers:
 - *Flush splice* (seams in parts bigger than the bed): a strip set into matching rebates
   on the inner faces of both pieces, screwed down into inserts. Both faces stay flush, so
   modules slide over seams and the outside of the chassis stays flat.
+- *Puzzle seam* (`puzzle_seams=True`, no screws): the low segment's edge carries rounded-head
+  jigsaw knobs that drop into sockets in its neighbour. The knob prints as an in-plane profile, so it
+  carries tension and shear across the seam along the layers. Its lower part is 1 mm narrower,
+  stepping out at 40 degrees onto a ledge in the socket, so the segment rests on its neighbour and a
+  sagging panel can't hinge at the seam. In the side walls, at the first seam behind the ear, the
+  knob is x5.7 (10 in 1U) to x38 (10 in 4U) and x2.3 (19 in 1U) to x16 (19 in 4U), solid model
+  (`python -m modularack.puzzle_fea`). PLA joinery tests put a rounded head ahead of a dovetail
+  (Galway/ATU, *Results in Engineering* 2026).
 - Neighbouring modules are bolted together side by side (screw and captive nut), and the
   outer modules to the chassis walls.
 - *Interrupted dovetail* (the tool-less box): short tabs whose 45 degree flank rises from a 1 mm flat
@@ -171,6 +179,11 @@ them, so the structure is arranged so the real loads run along the layers:
   lower sides at 45 degrees too, so they still print in a one-piece corner standing upright. Tests sweep
   every panel through its motion: locked it can't lift, slid back it lifts clear, and the latches hold
   only when home.
+
+**Mouse-ear reliefs.** Every inside corner that a mating part slides past or seats into (dovetail
+grooves and windows, latch pockets, rail grooves, puzzle knobs) has a 0.5 mm round relief through it, so
+print fuzz collected in the corner can't bind the mating part's edge (`relief`). A relief that runs
+horizontally in the print has a teardrop roof.
 
 Joint holes on both parts come from one point in the rack frame, so they line up by
 construction. A joint whose parts don't meet, or whose screw would hit another feature
@@ -193,6 +206,16 @@ uv run modularack-build build                      # every reference design
 uv run modularack-build build chassis_19in_2U      # just one
 uv run pytest
 ```
+
+**Any printer.** `MODULARACK_BED=350x350x350 uv run modularack-build build` sizes everything for that bed
+(X x Y x Z, mm; the default is a Prusa MK3S). Panels split into the fewest bed-sized segments; a side
+wall's seams go as far back from its ear as the bed allows, where the wall bends least, and a wall is
+laid on the bed so it has the fewest seams along its length. `plates.txt` packs every part onto the
+fewest plates of that bed, and `report.txt` gives the print count.
+
+**Front finish.** Fronts print face down, so print them on a textured PEI sheet for a matte face. Vent
+panels carry a honeycomb grille by default (`Vent(pattern=GrillePattern.VORONOI)` for Voronoi cells,
+`SLOTS` for the old slots); both open more area than the slots did.
 
 For each design, `build/<design>/` gets `stl/` (every part already in print orientation),
 a STEP assembly, `assembled.png` and `exploded.png` (lit six-view sheets drawn by three.js in headless
