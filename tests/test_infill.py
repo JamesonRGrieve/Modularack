@@ -5,6 +5,7 @@ import dataclasses
 from pathlib import Path
 
 import pytest
+from build123d import Vector
 
 from modularack.build import bill_of_materials
 from modularack.fea import (
@@ -17,8 +18,10 @@ from modularack.fea import (
     wall_bending,
 )
 from modularack.infill import split, wall_section_modulus
-from modularack.plate import Plate
+from modularack.layout import PUZZLE_SPLICE, Bed, Panel
+from modularack.plate import Frame, Plate
 from modularack.print_settings import PRUSA_MK3_QUALITY, SOLID, STRUCTURAL
+from modularack.puzzle import PuzzleSocket
 from modularack.reference import chassis_10_inch, chassis_19_inch
 
 
@@ -81,3 +84,13 @@ def test_the_bill_of_materials_states_each_parts_print_settings() -> None:
     bom = bill_of_materials(chassis, chassis.hardware)
     assert f"- {chassis.name}_left_ear (solid: 100% infill)" in bom
     assert "structural: 4 perimeters" in bom
+
+
+def test_a_puzzle_socket_gets_its_own_ring_of_perimeters() -> None:
+    frame = Frame(Vector(0, 0, 0), Vector(1, 0, 0), Vector(0, 0, 1))
+    panel = Panel("p", 450, 448, 7, frame, Bed(), splice=PUZZLE_SPLICE)
+    plate, socket = next((p, f) for p in panel.segments.values() for f in p.features if isinstance(f, PuzzleSocket))
+    _, core = split(plate, STRUCTURAL)
+    ring = socket.grown(plate, STRUCTURAL.perimeter_thickness - 0.05)
+    assert core.volume > 0
+    assert (core & ring).volume == pytest.approx(0.0, abs=1e-3)

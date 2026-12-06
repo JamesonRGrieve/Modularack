@@ -28,6 +28,7 @@ from build123d import (
     Circle,
     Cone,
     Cylinder,
+    Kind,
     Location,
     Part,
     Plane,
@@ -37,6 +38,7 @@ from build123d import (
     Vector,
     Wire,
     extrude,
+    offset,
 )
 from build123d import Face as BrepFace
 
@@ -113,6 +115,10 @@ class Feature(ABC):
     def relief(self, plate: Plate) -> Part | None:
         """Mouse-ear reliefs an added feature cuts into its plate beside its root, after the additions; or None."""
         return None
+
+    def grown(self, plate: Plate, by: float) -> Part:
+        """This cut grown all round by `by`: where the slicer's perimeters around it end (`infill.split`)."""
+        return offset(self.shape(plate), amount=by, kind=Kind.ARC)
 
 
 def teardrop_prism(start: Vector, direction: Vector, radius: float, length: float, up: Vector | None = None) -> Part:

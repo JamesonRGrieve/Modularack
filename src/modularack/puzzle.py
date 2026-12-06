@@ -125,7 +125,9 @@ class PuzzleKnob(Feature):
     grow = 0.0
 
     def shape(self, plate: Plate) -> Part:
-        solid = knob_solid(plate.thickness, self.grow)
+        return self._placed(knob_solid(plate.thickness, self.grow))
+
+    def _placed(self, solid: Part) -> Part:
         # (across, along, w) -> the plate's (u, v, w).
         if self.along_u:
             frame = Plane(origin=(self.seam, self.station, 0), x_dir=(1, 0, 0), z_dir=(0, 0, 1))
@@ -162,6 +164,11 @@ class PuzzleSocket(PuzzleKnob):
 
     additive = False
     grow = CLEARANCE
+
+    def grown(self, plate: Plate, by: float) -> Part:
+        # OCCT's offset gives a null shape on the socket's shoulder and flare: grow its outline instead, which
+        # keeps the narrow lower part and the flare exactly.
+        return self._placed(knob_solid(plate.thickness, self.grow + by))
 
 
 def stations(span: float, start: float, end: float) -> list[float]:

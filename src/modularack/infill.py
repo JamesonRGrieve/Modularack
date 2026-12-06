@@ -16,7 +16,7 @@ brackets it instead of guessing:
 
 from __future__ import annotations
 
-from build123d import Box, Kind, Part, Pos, offset
+from build123d import Box, Part, Pos
 
 from .plate import Plate
 from .print_settings import PrintSettings
@@ -43,7 +43,7 @@ def split(plate: Plate, settings: PrintSettings) -> tuple[Part, Part]:
     # Every cut through the plate gets its own ring of perimeters: grow each by the perimeter thickness.
     for feature in plate.features:
         if not feature.additive:
-            core = core - offset(feature.shape(plate), amount=p, kind=Kind.ARC)
+            core = core - feature.grown(plate, p)
     return whole - core, core
 
 
