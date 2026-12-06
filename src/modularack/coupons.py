@@ -12,7 +12,9 @@ The tool-less coupons come from a 19 in 2U tool-less box (flat-printed walls), t
 
 from __future__ import annotations
 
-from build123d import Box, Part, Pos, Vector
+from dataclasses import dataclass
+
+from build123d import Box, Cylinder, Part, Pos, Vector
 
 from . import lid, toolless
 from .cassette import Cassette, DriveBay
@@ -21,8 +23,8 @@ from .component import Component
 from .fasteners import EDGE_INSERT, EDGE_INSERT_RELIEF_DEPTH, screw_length
 from .layout import Panel
 from .passthrough import PLACEHOLDER_ADAPTER
-from .plate import Edge, EdgeInsert, Plate, RectCut, Rib
-from .print_settings import PrintSettings
+from .plate import Edge, EdgeInsert, Feature, Frame, Plate, RectCut, Rib, ThroughHole
+from .print_settings import SOLID, PrintSettings
 from .reference import COLUMNS_3_5_19_INCH, DEPTH_19_INCH, chassis_19_inch
 from .sled import DRIVE_SIDE_CLEARANCE, PIN_ENGAGE, Sled
 from .standards import ATX, DRIVE_3_5, RACK_19_INCH
@@ -51,6 +53,67 @@ COUPON_NOTES = {
     "sata_collar": "Press the adapter into the collar with its male side through the window; it should sit "
     "square and hold. Measure the adapter first (passthrough.SataAdapter).",
 }
+
+CREEP_LENGTH = 120.0
+CREEP_WIDTH = 24.0
+CREEP_THICKNESS = 5.0
+CREEP_GAUGE = 6.0
+"""The gauge's width: narrow enough that the bar breaks there, not at a pin hole (a pin-loaded hole's peak is
+about 2.3 times its net-section stress, 2.3 / (24 - 5) of the load per mm against 1 / 6 in the gauge)."""
+CREEP_GAUGE_LENGTH = 30.0
+"""The gauge's straight middle; the arcs either side add about 25 mm each."""
+CREEP_NECK_RADIUS = 40.0
+"""The arcs narrowing the bar into its gauge. They meet the edge at about 39 degrees, so standing upright the
+widening above the gauge is no overhang past 45."""
+CREEP_HOLE = 5.0
+CREEP_HOLE_FROM_END = 10.0
+CREEP_NOTES = {
+    "creep_flat": "Printed flat, loaded along the layers (the walls' case).",
+    "creep_upright": "Printed standing on its end (use a brim), loaded across the layers (the ears' case).",
+}
+"""Creep bars, printed solid (100 % infill), six per material and orientation. Hang two from a hook and add
+weight in 0.5 kg steps a minute apart until each breaks: their mean is the short-term strength S. Hang the
+other four at 0.7, 0.6, 0.5 and 0.4 S in a box held at the target ambient (room, then 40 and 50 C for PLA and
+PETG); mark two scribed lines' spacing at the start, 1 h, 24 h, 7 d and 30 d. The highest fraction that held
+30 days with its strain rate falling (less strain between 7 and 30 d than between 1 h and 7 d) replaces
+`creep.ROOM_FRACTION` for that material."""
+
+
+@dataclass
+class CreepNeck(Feature):
+    """The gauge's two side cuts: round-ended slots dipping into the bar's long edges, so it narrows on arcs."""
+
+    def shape(self, plate: Plate) -> Part:
+        r, t = CREEP_NECK_RADIUS, plate.thickness
+        depth = (plate.width - CREEP_GAUGE) / 2
+        half = CREEP_GAUGE_LENGTH / 2
+        mid = plate.length / 2
+        cuts: Part | None = None
+        for v in (depth - r, plate.width - depth + r):
+            slot: Part = Pos(mid - half, v, t / 2) * Cylinder(r, t + 2)
+            slot += Pos(mid + half, v, t / 2) * Cylinder(r, t + 2)
+            slot += Pos(mid, v, t / 2) * Box(CREEP_GAUGE_LENGTH, 2 * r, t + 2)
+            cuts = slot if cuts is None else cuts + slot
+        assert cuts is not None
+        return cuts
+
+
+def creep_bar(name: str, upright: bool, y: float) -> Plate:
+    """A dog-bone bar with a pin hole at each end. Upright, it stands on its u = 0 end, and its holes are
+    teardrops with their roofs up."""
+    bar = Plate(
+        name,
+        CREEP_LENGTH,
+        CREEP_WIDTH,
+        CREEP_THICKNESS,
+        Frame(Vector(0, y, 0), Vector(1, 0, 0), Vector(0, 0, 1)),
+        print_up=Vector(1, 0, 0) if upright else None,
+    )
+    bar.print_settings = SOLID
+    for u in (CREEP_HOLE_FROM_END, CREEP_LENGTH - CREEP_HOLE_FROM_END):
+        bar.add(ThroughHole(u, CREEP_WIDTH / 2, CREEP_HOLE))
+    bar.add(CreepNeck())
+    return bar
 
 
 class Coupon(Component):
@@ -113,6 +176,9 @@ class CouponSet(Component):
         self._sled_pin()
         self._edge_insert(chassis_19_inch(2))
         self._sata_collar()
+        # Off to the side of the fit coupons, which sit where their plates do.
+        for i, name in enumerate(CREEP_NOTES):
+            self.add_child(creep_bar(name, name.endswith("upright"), -400.0 - 40.0 * i))
         screw = screw_length(FLOOR_THICKNESS, EDGE_INSERT.length, EDGE_INSERT_RELIEF_DEPTH)
         # The edge-insert coupon's two joints.
         self.hardware = [EDGE_INSERT.name, f"M3x{screw} countersunk (ISO 10642)"] * 2

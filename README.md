@@ -373,6 +373,33 @@ a 10 in one holds until the filament softens (ABS and ASA, which expand most, to
 relies on its screws letting the ears slip a few tenths of a millimetre in their slots when it warms. A rack
 printed in the chassis's own filament has no mismatch at all.
 
+### Sustained load
+
+A rack holds its chassis for years, and a polymer held under stress keeps straining and can break well below its
+short-term strength. `uv run python -m modularack.creep` scales every factor from `thermal` by the share of
+short-term strength each material keeps under a load held for years (`--thermal build/thermal/thermal.csv`
+reuses a table already solved). **Those shares are provisional**: no creep-rupture data for printed parts could
+be found, so they are 0.5 for PETG, ABS, ASA and PC (from a printed-PETG creep study: small, bounded creep below
+half its strength), 0.4 for PLA and 0.35 for nylon at room temperature, falling to nothing at each material's
+softening point.
+
+The highest ambient (C) at which each design still holds x2 under sustained load; - is never:
+
+| Chassis | PLA | PETG | ABS | ASA | PC | Nylon |
+|---|---|---|---|---|---|---|
+| 10 in 1U | - | 25 | 25 | - | 30 | - |
+| 10 in 2U | 35 | 40 | 50 | 35 | 50 | 25 |
+| 10 in 3U | 40 | 45 | 55 | 45 | 55 | 30 |
+| 10 in 4U | 40 | 45 | 60 | 45 | 60 | 30 |
+| 15 in 4U ATX | 40 | 40 | 50 | 40 | 55 | 30 |
+| 19 in 1U (every variant) | - | - | - | - | 20 at best | - |
+| 19 in 2U | - | 25 | 25 | - | 35 | - |
+| 19 in 3U | 25 | 35 | 35 | 20 | 40 | - |
+| 19 in 4U | 30 | 35 | 40 | 25 | 40 | - |
+
+If the shares hold, 1U chassis and the lighter 2U ones aren't rated for years under load. The creep bars
+(below) measure the real shares; nothing is redesigned on these numbers until they do.
+
 ### As printed
 
 A sliced part isn't solid: PrusaSlicer's stock MK3 profile (0.20mm QUALITY) lays 2 perimeters
@@ -420,6 +447,19 @@ pair assembles mated:
 
 Also print one sled in its bay, and an ear against your rack. The clearances are starting values; record
 what fits in the CAD SOP.
+
+**Creep bars** (`creep_flat`, `creep_upright`): dog-bone bars with a pin hole at each end, printed solid. The
+flat one is loaded along the layers (the walls' case), the upright one across them (the ears' case; give it a
+brim). Print six of each per material:
+- Hang two from a hook and add weight in 0.5 kg steps a minute apart until each breaks; their mean is the
+  short-term strength S.
+- Hang the other four at 0.7, 0.6, 0.5 and 0.4 S in a box held at the target ambient: room temperature, then 40
+  and 50 C for PLA and PETG. A cardboard box with a heat mat and a thermostat is enough.
+- Measure the spacing of two scribed lines at the start, 1 h, 24 h, 7 d and 30 d.
+
+The highest share that held 30 days with its strain rate falling (less strain between 7 and 30 d than between 1 h
+and 7 d) replaces that material's provisional share in `creep.ROOM_FRACTION`. Start with PLA and PETG, both
+orientations, at room temperature and 40 C: 24 bars.
 
 **Measuring sheet:** `uv run python -m modularack.calibration` writes A4 and Letter PDFs to
 `build/calibration/`.
