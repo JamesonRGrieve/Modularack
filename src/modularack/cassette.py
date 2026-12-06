@@ -18,6 +18,7 @@ from build123d import Part, Pos, Vector
 from .component import Component
 from .grille import Grille, GrillePattern
 from .joints import Hardware, edge_joint
+from .labels import Label
 from .passthrough import (
     COLLAR_CLEARANCE,
     COLLAR_SHORT,
@@ -26,7 +27,7 @@ from .passthrough import (
     CONNECTOR_HEIGHT,
     SataAdapter,
 )
-from .plate import Edge, Frame, Plate, RectCut, Rib
+from .plate import Edge, Frame, Plate, RectCut, Rib, feature_extent
 from .sled import DETENT_BUMP, DRIVE_SIDE_CLEARANCE, RAIL_MIN_WIDTH, Sled, SledGeometry
 from .standards import DriveFormFactor
 
@@ -182,6 +183,8 @@ class Blank(ModuleKind):
 
     rows: int = 1
     width: float = 0.0
+    label: str = ""
+    """Text recessed into the face (`labels.Label`): what the module holds, a host name."""
 
     def min_width(self) -> float:
         return self.width or 2 * SIDE_THICKNESS + 2 * VENT_MARGIN
@@ -195,9 +198,26 @@ class Blank(ModuleKind):
     def decorate(self, face: Plate) -> None:
         """Hook for subclasses to cut the face plate."""
 
+    def label_v(self, face: Plate) -> float:
+        """Where the label's centre line runs up the face: its middle on a plain face."""
+        return face.width / 2
+
+    def add_label(self, face: Plate) -> None:
+        """Recess `label` into the face, centred across it between the side plates' joints."""
+        if not self.label:
+            return
+        label = Label(self.label, face.length / 2, self.label_v(face))
+        region, _ = feature_extent(label, face)
+        assert region is not None
+        room = SIDE_THICKNESS + VENT_MARGIN
+        if region[0] < room or region[2] > face.length - room or region[1] < 0 or region[3] > face.width:
+            raise ValueError(f"{face.name}: the label {self.label!r} doesn't fit the face")
+        face.add(label)
+
     def build(self, cassette: Cassette) -> Hardware:
         face = cassette.add_face(f"{cassette.name}_face")
         self.decorate(face)
+        self.add_label(face)
         hardware = edge_joint(face, cassette.left, Edge.U0)
         hardware.items += edge_joint(face, cassette.right, Edge.U1).items
         return hardware
@@ -209,6 +229,10 @@ class Vent(Blank):
     vertical slots (`grille`)."""
 
     pattern: GrillePattern = GrillePattern.HEX
+
+    def label_v(self, face: Plate) -> float:
+        """In the margin below the vent."""
+        return VENT_MARGIN / 2
 
     def decorate(self, face: Plate) -> None:
         start = SIDE_THICKNESS + VENT_MARGIN
