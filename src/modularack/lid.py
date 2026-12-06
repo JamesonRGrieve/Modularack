@@ -99,6 +99,14 @@ class CoverTab(Feature):
         v0, v1 = sorted((self.edge_v - self.outward * 0.5, self.edge_v + self.outward * TAB_REACH))
         return (self.u0, v0, self.u1, v1), (0.0, TAB_TOP)
 
+    def relief(self, plate: Plate) -> Part | None:
+        # The two inside corners at the root, where the plate's edge meets the tab: above the tab's top (the
+        # plate is thicker than TAB_TOP) and where the 45 degree flank leaves the edge. Each relief sits in the
+        # plate just off its corner, so the circle passes through it and the mating groove's fuzz has room.
+        d = relief.MOUSE_EAR / math.sqrt(2)
+        corners = [(-d, TAB_TOP + d), (-d, TAB_UNDERCUT - d)]
+        return relief.along_u(plate, _edge_points(corners, self.edge_v, self.outward), self.u0, self.u1)
+
 
 @dataclass
 class LatchTooth(Feature):

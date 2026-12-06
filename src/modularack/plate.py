@@ -110,6 +110,10 @@ class Feature(ABC):
         """The (u, v) rectangle and w range this feature occupies, for features `feature_extent` doesn't know."""
         return None, (0.0, 0.0)
 
+    def relief(self, plate: Plate) -> Part | None:
+        """Mouse-ear reliefs an added feature cuts into its plate beside its root, after the additions; or None."""
+        return None
+
 
 def teardrop_prism(start: Vector, direction: Vector, radius: float, length: float, up: Vector | None = None) -> Part:
     """A horizontal hole that prints without supports: a circle with a 45 degree roof toward `up`.
@@ -505,6 +509,7 @@ class Plate(Component):
             if additions:
                 body = body.fuse(*additions).clean()
             cuts = [f.shape(self) for f in self.features if not f.additive]
+            cuts += [r for f in self.features if f.additive and (r := f.relief(self)) is not None]
             if cuts:
                 body = body.cut(*cuts).clean()
             self._cache = (key, body)

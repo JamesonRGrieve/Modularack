@@ -24,6 +24,7 @@ warm box, `coupons`) are what should replace these numbers.
 from __future__ import annotations
 
 import argparse
+import csv
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -98,6 +99,33 @@ def write(rows: list[CreepRow], output: Path) -> None:
     (output / "creep.md").write_text("\n".join(lines) + "\n")
 
 
+def read_thermal(path: Path, names: set[str] | None = None) -> list[Row]:
+    """The rows of a `thermal.csv`, optionally only these designs."""
+
+    def number(text: str) -> float | None:
+        return float(text) if text else None
+
+    found = []
+    with path.open(newline="") as handle:
+        for line in csv.DictReader(handle):
+            if names and line["design"] not in names:
+                continue
+            found.append(
+                Row(
+                    line["design"],
+                    line["material"],
+                    int(line["temperature"]),
+                    float(line["retention"]),
+                    float(line["ear_in_layer"]),
+                    float(line["ear_across_layers"]),
+                    float(line["wall"]),
+                    number(line["strut"]),
+                    number(line["joints"]),
+                )
+            )
+    return found
+
+
 def main() -> None:
     from .reference import reference_builders
     from .thermal import basis, rows
@@ -105,7 +133,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Strength checks under sustained load (creep)")
     parser.add_argument("names", nargs="*")
     parser.add_argument("--output", type=Path, default=OUTPUT_DIR)
+    parser.add_argument(
+        "--thermal", type=Path, help="a thermal.csv already written by `thermal`: scale its rows, no new FEA"
+    )
     args = parser.parse_args()
+    if args.thermal is not None:
+        write(creep_rows(read_thermal(args.thermal, set(args.names))), args.output)
+        return
     builders = reference_builders()
     names = args.names or [n for n in builders if n.startswith("chassis_")]
     found: list[CreepRow] = []

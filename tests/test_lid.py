@@ -2,13 +2,14 @@
 """The tool-less cover: it drops in, slides forward to lock, and only comes out the same way."""
 
 import pytest
-from build123d import Part, Pos
+from build123d import Part, Pos, Vector
 
 from modularack import lid
 from modularack.chassis import RackChassis
 from modularack.checks import check
-from modularack.plate import Feature, Plate
+from modularack.plate import Feature, Frame, Plate
 from modularack.reference import chassis_10_inch, chassis_19_inch
+from modularack.relief import MOUSE_EAR
 from modularack.standards import RACK_19_INCH
 
 
@@ -78,3 +79,20 @@ def test_reference_chassis_take_a_tool_less_cover(build) -> None:  # type: ignor
     assert report.clean, report
     plates: list[Plate] = [*built.cover.segments.values()]
     assert sum(isinstance(f, lid.CoverTab) for p in plates for f in p.features) >= 4
+
+
+def test_a_tab_root_gets_mouse_ear_reliefs_in_the_plate_not_in_the_tab() -> None:
+    frame = Frame(Vector(0, 0, 0), Vector(1, 0, 0), Vector(0, 0, 1))
+    tab = lid.CoverTab(10, 10 + lid.TAB_LENGTH, 0.0, -1.0)
+    bare = Plate("bare", 40, 30, 7, frame)
+    bare.add(tab)
+    relief = tab.relief(bare)
+    assert relief is not None
+    solid = Plate("ref", 40, 30, 7, frame).body().fuse(tab.shape(bare))
+    removed = solid - bare.body()
+    # Two teardrops along the tab's length, each a little over a circle of MOUSE_EAR in section.
+    assert 0 < removed.volume < 2 * 1.5 * 3.15 * MOUSE_EAR**2 * lid.TAB_LENGTH
+    box = removed.bounding_box()
+    # Only beside the root (v = 0): never out in the tab past the edge's ear-width.
+    assert box.min.Y > -MOUSE_EAR and box.max.Y < 2 * MOUSE_EAR
+    assert box.min.Z > lid.TAB_UNDERCUT - 2 * MOUSE_EAR and box.max.Z < lid.TAB_TOP + 3 * MOUSE_EAR
