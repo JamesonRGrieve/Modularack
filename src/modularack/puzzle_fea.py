@@ -61,7 +61,7 @@ def wall_demand(chassis: RackChassis) -> KnobDemand:
     if not wall.seams_u:
         raise ValueError(f"{chassis.name}: the side wall has no seam")
     if wall.splice.style is not SeamStyle.PUZZLE:
-        raise ValueError(f"{chassis.name}: build it with puzzle_seams=True")
+        raise ValueError(f"{chassis.name}: its side walls' seams are screwed (puzzle_seams, screwed_wall_seams)")
     seam = wall.seams_u[0]
     load = chassis_mass(chassis) * GRAVITY / 2
     depth = wall.length
@@ -178,6 +178,9 @@ def main() -> None:
             design = f"{label}_{units}U_puzzle"
             chassis = partial(build, units, toolless_box=True, puzzle_seams=True)()
             assert isinstance(chassis, RackChassis)
+            if chassis.screwed_wall_seams:
+                print(f"{design:34} side walls keep screwed splices (RackChassis.screwed_wall_seams)")
+                continue
             need = wall_demand(chassis)
             for r in analyse_seam(design, chassis):
                 e = r.result

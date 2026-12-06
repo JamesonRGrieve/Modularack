@@ -72,6 +72,7 @@ from .standards import (
     IO_APERTURE_OFFSET_FROM_C,
     IO_APERTURE_WIDTH,
     PANEL_HEIGHT_DEDUCTION,
+    RACK_19_INCH,
     RACK_UNIT,
     STANDOFF_HEIGHT,
     U_HOLE_OFFSETS,
@@ -182,6 +183,11 @@ class RackChassis(Component):
     they come out with the cover on. Shelves thicken to the floor's thickness to take the rails."""
     puzzle_seams: bool = False
     """Join oversize panels' segments with jigsaw knobs (`puzzle`) instead of screwed splice strips."""
+    screwed_wall_seams: bool | None = None
+    """Keep screwed splice strips in the side walls' seams even with `puzzle_seams`. None decides by the
+    analysis: a 19 in 1U wall is low enough for only one knob, which carries the whole seam's bending
+    (about 175 N) and holds only x1.7-2.0 as printed at any knob size, so it stays screwed. Every other wall
+    holds x3 or better (`puzzle_fea`), with the sockets' jaws stronger than the knobs."""
     toolless_sleds: bool = False
     """Drive sleds hold their drives on printed pins (`sled`) instead of four screws each."""
     toolless_cover: bool = False
@@ -212,6 +218,9 @@ class RackChassis(Component):
         if self.toolless_box:
             self.toolless_cover = True
         self.splice = PUZZLE_SPLICE if self.puzzle_seams else SPLICE
+        if self.screwed_wall_seams is None:
+            self.screwed_wall_seams = self.rack.name == RACK_19_INCH.name and self.units == 1
+        self.wall_splice = SPLICE if self.screwed_wall_seams else self.splice
         self.floor_width = self.rack.opening - 2 * SIDE_CLEARANCE
         self.wall_inset = toolless.WALL_INSET if self.toolless_box else 0.0
         self.width = self.floor_width - 2 * self.wall_inset
@@ -510,7 +519,7 @@ class RackChassis(Component):
             explode_direction=Vector(0, 1, 0),
             reserve_start=reserve,
             seams_from_start=True,
-            splice=self.splice,
+            splice=self.wall_splice,
         )
         self.right_wall = Panel(
             f"{self.name}_right_wall",
@@ -523,7 +532,7 @@ class RackChassis(Component):
             explode_direction=Vector(0, -1, 0),
             reserve_end=reserve,
             seams_from_start=True,
-            splice=self.splice,
+            splice=self.wall_splice,
         )
         self.rear_wall = Panel(
             f"{self.name}_rear_wall",

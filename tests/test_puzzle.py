@@ -7,10 +7,10 @@ from build123d import Location, Part, Vector
 
 from modularack import puzzle
 from modularack.checks import check
-from modularack.layout import PUZZLE_SPLICE, Bed, Panel
+from modularack.layout import PUZZLE_SPLICE, Bed, Panel, SeamStyle
 from modularack.plate import Frame, Plate
 from modularack.printability import fits_bed, overhangs
-from modularack.reference import chassis_10_inch
+from modularack.reference import chassis_10_inch, chassis_19_inch
 
 FRAME = Frame(Vector(0, 0, 0), Vector(1, 0, 0), Vector(0, 0, 1))
 
@@ -66,3 +66,18 @@ def test_a_chassis_with_puzzle_seams_has_no_splice_screws_and_checks_clean() -> 
         assert not panel.splice_plates and not panel.screws, name
     report = check(chassis)
     assert report.clean, report
+
+
+def test_a_puzzled_19_inch_1u_keeps_screwed_side_wall_seams_and_puzzles_the_rest() -> None:
+    chassis = chassis_19_inch(1, puzzle_seams=True)
+    assert chassis.screwed_wall_seams
+    for name in ("left_wall", "right_wall"):
+        assert getattr(chassis, name).splice.style is SeamStyle.STRIP, name
+    for name in ("floor", "cover", "rear_wall"):
+        assert getattr(chassis, name).splice.style is SeamStyle.PUZZLE, name
+
+
+def test_a_puzzled_19_inch_2u_puzzles_its_side_walls_too() -> None:
+    chassis = chassis_19_inch(2, puzzle_seams=True)
+    assert not chassis.screwed_wall_seams
+    assert chassis.left_wall.splice.style is SeamStyle.PUZZLE

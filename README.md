@@ -161,17 +161,20 @@ them, so the structure is arranged so the real loads run along the layers:
   weight bears in compression rather than hanging on the inserts. The side walls run the
   chassis's full height (so a corner can print upright in one piece); the 7 mm cover sits
   between them, 1 mm below their top, held by screws into captive nuts in T-slots in its edges.
-- *Flush splice* (seams in parts bigger than the bed): a strip set into matching rebates
-  on the inner faces of both pieces, screwed down into inserts. Both faces stay flush, so
-  modules slide over seams and the outside of the chassis stays flat.
-- *Puzzle seam* (`puzzle_seams=True`, no screws): the low segment's edge carries rounded-head
-  jigsaw knobs that drop into sockets in its neighbour. The knob prints as an in-plane profile, so it
-  carries tension and shear across the seam along the layers. Its lower part is 1 mm narrower,
-  stepping out at 40 degrees onto a ledge in the socket, so the segment rests on its neighbour and a
-  sagging panel can't hinge at the seam. In the side walls, at the first seam behind the ear, the
-  knob is x5.7 (10 in 1U) to x38 (10 in 4U) and x2.3 (19 in 1U) to x16 (19 in 4U), solid model
-  (`python -m modularack.puzzle_fea`). PLA joinery tests put a rounded head ahead of a dovetail
-  (Galway/ATU, *Results in Engineering* 2026).
+- *Flush splice* (the default for seams in parts bigger than the bed): a strip set into matching rebates
+  on the inner faces of both pieces, screwed down into inserts. Both faces stay flush, so modules slide
+  over seams and the outside of the chassis stays flat.
+- *Puzzle seam* (`puzzle_seams=True`, no screws): the low segment's edge carries rounded-head jigsaw
+  knobs that drop into sockets in its neighbour. The knob prints as an in-plane profile, so it carries
+  tension and shear across the seam along the layers. Its lower part is 1 mm narrower, stepping out at
+  40 degrees onto a ledge in the socket, so the segment rests on its neighbour and a sagging panel can't
+  hinge at the seam. In the side walls, at the first seam behind the ear, the knob is x5.7 (10 in 1U) to
+  x38 (10 in 4U) and x2.3 (19 in 1U) to x16 (19 in 4U), solid model (`python -m modularack.puzzle_fea`).
+  PLA joinery tests put a rounded head ahead of a dovetail (Galway/ATU, *Results in Engineering* 2026).
+  As printed (4 perimeters, the infill ignored), the sockets' jaws hold x2.5 (19 in 1U) to x20 (10 in
+  2U), so the knob governs. A 19 in 1U wall is low enough for only one knob, which carries the whole
+  seam's bending and holds only x1.7-2.0 as printed at any knob size, so its walls keep the flush splice
+  (`screwed_wall_seams`).
 - Neighbouring modules are bolted together side by side (screw and captive nut), and the
   outer modules to the chassis walls.
 - *Interrupted dovetail* (the tool-less box): short tabs whose 45 degree flank rises from a 1 mm flat
@@ -392,6 +395,7 @@ The highest ambient (C) at which each design still holds x2 under sustained load
 | 10 in 3U | 40 | 45 | 55 | 45 | 55 | 30 |
 | 10 in 4U | 40 | 45 | 60 | 45 | 60 | 30 |
 | 15 in 4U ATX | 40 | 40 | 50 | 40 | 55 | 30 |
+| 15 in 4U ATX, tool-less | - | 25 | 40 | - | 30 | - |
 | 19 in 1U (every variant) | - | - | - | - | 20 at best | - |
 | 19 in 2U | - | 25 | 25 | - | 35 | - |
 | 19 in 3U | 25 | 35 | 35 | 20 | 40 | - |
