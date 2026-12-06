@@ -118,6 +118,9 @@ class Tenon(Feature):
     def extent(self, plate: Plate) -> tuple[tuple[float, float, float, float] | None, tuple[float, float]]:
         return (self.u0, -TENON_REACH, self.u1, 0.5), (0.0, TENON_THICKNESS)
 
+    def relief(self, plate: Plate) -> Part | None:
+        return _root_relief(plate, 0.0, 1.0, TENON_THICKNESS, self.u0, self.u1)
+
 
 @dataclass
 class SideTooth(Feature):
@@ -147,6 +150,17 @@ class SideTooth(Feature):
         return (u0, self.v0, u1, self.v1), (0.0, REAR_TOOTH_THICKNESS)
 
 
+def _root_relief(plate: Plate, edge_v: float, into: float, corner_w: float, u0: float, u1: float) -> Part | None:
+    """The mouse ear where an added tab or tenon's far face (at w = `corner_w`) leaves the plate's edge at v =
+    `edge_v`: the mating slot's lip rides in that inside corner. The relief sits in the plate (toward `into`,
+    +1 or -1) just off the corner, so the tab keeps its full section. None on a plate too thin to have the
+    corner."""
+    if plate.thickness <= corner_w + relief.MOUSE_EAR:
+        return None
+    d = relief.MOUSE_EAR / math.sqrt(2)
+    return relief.along_u(plate, [(edge_v + into * d, corner_w + d)], u0, u1)
+
+
 @dataclass
 class RailTab(Feature):
     """A drawer's tab on a side plate's bottom edge (v = 0). Its near face is flat on the bed and its far
@@ -166,6 +180,9 @@ class RailTab(Feature):
 
     def extent(self, plate: Plate) -> tuple[tuple[float, float, float, float] | None, tuple[float, float]]:
         return (self.u0, -lid.TAB_REACH, self.u1, 0.5), (0.0, lid.TAB_TOP + lid.TAB_UNDERCUT)
+
+    def relief(self, plate: Plate) -> Part | None:
+        return _root_relief(plate, 0.0, 1.0, lid.TAB_TOP, self.u0, self.u1)
 
 
 @dataclass
@@ -215,6 +232,9 @@ class ShelfTenon(Feature):
 
     def extent(self, plate: Plate) -> tuple[tuple[float, float, float, float] | None, tuple[float, float]]:
         return (self.u0, self.edge_v - 0.5, self.u1, self.edge_v + self.reach), (0.0, SHELF_TENON_THICKNESS)
+
+    def relief(self, plate: Plate) -> Part | None:
+        return _root_relief(plate, self.edge_v, -1.0, SHELF_TENON_THICKNESS, self.u0, self.u1)
 
 
 @dataclass
@@ -275,3 +295,6 @@ class DetentBump(Feature):
 
     def extent(self, plate: Plate) -> tuple[tuple[float, float, float, float] | None, tuple[float, float]]:
         return (self.u0, -lid.TAB_REACH - self.drop, self.u1, 0.5), (0.0, lid.TAB_TOP + lid.TAB_UNDERCUT)
+
+    def relief(self, plate: Plate) -> Part | None:
+        return _root_relief(plate, 0.0, 1.0, lid.TAB_TOP, self.u0, self.u1)
