@@ -74,6 +74,10 @@ def root_ear_centres() -> list[tuple[float, float]]:
     return [(-d, side * (NECK / 2 + d)) for side in (1, -1)]
 
 
+ROOT_DEPTH = MOUSE_EAR * (1 + 1 / math.sqrt(2))
+"""How far the root reliefs reach in front of the seam, into the knob's own segment."""
+
+
 def head_ear_centres() -> list[tuple[float, float]]:
     """Where the neck meets the back of the head: reliefs in the head, each touching its corner."""
     junction = HEAD_OFFSET - math.sqrt(HEAD_RADIUS**2 - (NECK / 2) ** 2)

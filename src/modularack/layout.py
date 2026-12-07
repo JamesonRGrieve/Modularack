@@ -23,6 +23,9 @@ from .component import Component
 from .fasteners import INSERT_M3_SHORT, M3_CLEARANCE, M3_COUNTERSINK_DIAMETER, screw_length
 from .plate import Face, Frame, Plate, RectCut, ThroughHole, TopPocket
 
+FIT_TOLERANCE = 0.05
+"""How far a part's bounding box may pass the usable area and still fit: well inside the bed's margin."""
+
 
 @dataclass(frozen=True)
 class Bed:
@@ -42,7 +45,8 @@ class Bed:
         return self.y - 2 * self.margin
 
     def fits(self, size: tuple[float, float, float]) -> bool:
-        a, b, h = size
+        # Planned segments reach the usable area exactly, and OCCT's bounding boxes carry a little slack.
+        a, b, h = (d - FIT_TOLERANCE for d in size)
         flat_fits = (a <= self.usable_x and b <= self.usable_y) or (a <= self.usable_y and b <= self.usable_x)
         return flat_fits and h <= self.z
 
@@ -93,6 +97,14 @@ class SpliceSpec:
         return self.width / 2 + self.clearance + 2.0
 
     @property
+    def zone_before(self) -> float:
+        """Depth of that band in front of a seam, in its low segment. A puzzle knob stands out past the low
+        segment's edge into a socket in the high one, leaving only its root reliefs in front of the seam."""
+        if self.style is SeamStyle.PUZZLE:
+            return puzzle.ROOT_DEPTH + 2.0
+        return self.zone
+
+    @property
     def reach(self) -> float:
         """How far a segment's joint stands out past its edge, which the bed must leave room for."""
         return puzzle.REACH if self.style is SeamStyle.PUZZLE else 0.0
@@ -112,6 +124,8 @@ def plan_seams(
     zone: float,
     min_segment: float = 30.0,
     from_start: bool = False,
+    last_extra: float = 0.0,
+    zone_before: float | None = None,
 ) -> list[float]:
     """Seam positions that cut `length` into segments no longer than `max_segment`.
 
@@ -121,12 +135,17 @@ def plan_seams(
 
     `from_start`: the panel bends most at its start (a side wall at its ear), so make each segment from there
     as long as the bed allows and push the seams as far back as they go, where the moment is least.
+
+    `zone_before`: a seam's band reaches only this far in front of it (default `zone`).
+
+    `last_extra`: the last segment may be this much longer. A puzzle seam's knobs stand out past the high edge
+    of every segment but the last, so only the others give up their reach to the bed.
     """
-    if length <= max_segment:
+    if length <= max_segment + last_extra:
         return []
-    fewest = math.ceil(length / max_segment)
+    fewest = max(2, math.ceil((length - last_extra) / max_segment))
     for count in range(fewest, fewest + EXTRA_SEGMENTS_TO_TRY + 1):
-        seams = _seams_for(length, max_segment, keepouts, zone, min_segment, count, from_start)
+        seams = _seams_for(length, max_segment, keepouts, zone, min_segment, count, from_start, last_extra, zone_before)
         if seams is not None:
             return seams
     raise ValueError(f"No seam layout clears the keepouts in a {length:.1f} mm panel")
@@ -156,9 +175,13 @@ def _seams_for(
     min_segment: float,
     count: int,
     from_start: bool = False,
+    last_extra: float = 0.0,
+    zone_before: float | None = None,
 ) -> list[float] | None:
+    before = zone if zone_before is None else zone_before
+
     def free(position: float) -> bool:
-        return all(position + zone <= a or position - zone >= b for a, b in keepouts)
+        return all(position + zone <= a or position - before >= b for a, b in keepouts)
 
     seams: list[float] = []
     previous = 0.0
@@ -189,7 +212,7 @@ def _seams_for(
             return None
         seams.append(chosen)
         previous = chosen
-    return seams if length - previous <= max_segment else None
+    return seams if length - previous <= max_segment + last_extra else None
 
 
 @dataclass
@@ -231,9 +254,20 @@ class Panel(Component):
         keepouts_u += [(-1.0, start)] if start else []
         keepouts_u += [(self.length + start, total + 1.0)] if end else []
         reach = self.splice.reach
-        planned = plan_seams(total, best[0] - reach, keepouts_u, self.splice.zone, from_start=self.seams_from_start)
+        s = self.splice
+        planned = plan_seams(
+            total,
+            best[0] - reach,
+            keepouts_u,
+            s.zone,
+            from_start=self.seams_from_start,
+            last_extra=reach,
+            zone_before=s.zone_before,
+        )
         self.seams_u = [seam - start for seam in planned]
-        self.seams_v = plan_seams(self.width, best[1] - reach, self.keepouts_v, self.splice.zone)
+        self.seams_v = plan_seams(
+            self.width, best[1] - reach, self.keepouts_v, s.zone, last_extra=reach, zone_before=s.zone_before
+        )
         self.u_bounds = [0.0, *self.seams_u, self.length]
         self.v_bounds = [0.0, *self.seams_v, self.width]
         self.segments: dict[tuple[int, int], Plate] = {}
@@ -262,8 +296,14 @@ class Panel(Component):
         return None
 
     def in_splice_zone(self, u: float, v: float, clearance: float) -> bool:
-        reach = self.splice.zone + clearance
-        return any(abs(u - s) < reach for s in self.seams_u) or any(abs(v - s) < reach for s in self.seams_v)
+        """Whether (u, v) comes within `clearance` of a seam's band: `zone` behind the seam, in its high
+        segment, and `zone_before` in front of it, in its low one, as `plan_seams` keeps it."""
+        behind, before = self.splice.zone + clearance, self.splice.zone_before + clearance
+
+        def near(x: float, seams: list[float]) -> bool:
+            return any(seam - before < x < seam + behind for seam in seams)
+
+        return near(u, self.seams_u) or near(v, self.seams_v)
 
     def _splice(self) -> None:
         for i in range(len(self.seams_u)):

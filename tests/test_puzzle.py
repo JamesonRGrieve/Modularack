@@ -97,10 +97,32 @@ def test_follow_seams_leaves_room_for_seams_only_at_the_given_ones() -> None:
     assert plan_seams(371.0, 229.0, keepouts, 13.0) == pytest.approx([120.0, 250.0], abs=0.5)
 
 
-def test_a_puzzled_10_inch_1u_lays_its_cover_seams_over_the_floors_so_the_walls_can_stagger() -> None:
+def test_a_puzzled_10_inch_1u_staggers_its_wall_seams_against_the_floors_and_the_covers() -> None:
     chassis = chassis_10_inch(1, puzzle_seams=True)
-    assert chassis.cover.seams_u == pytest.approx(chassis.floor.seams_u, abs=0.5)
     for wall_seam in chassis.left_wall.seams_u:
-        assert all(abs(wall_seam - s) >= SEAM_STAGGER for s in chassis.floor.seams_u)
+        assert all(abs(wall_seam - s) >= SEAM_STAGGER for s in chassis.floor.seams_u + chassis.cover.seams_u)
     report = check(chassis)
     assert report.clean, report
+
+
+def test_a_segment_planned_to_the_bed_edge_with_its_knobs_still_fits() -> None:
+    bed = Bed()
+    assert bed.fits((bed.usable_x + 1e-4, 81.0, 9.0))
+    assert not bed.fits((bed.usable_x + 0.5, 81.0, 9.0))
+
+
+def test_a_puzzle_seams_band_reaches_only_the_knobs_root_in_front_of_it() -> None:
+    zone, before = PUZZLE_SPLICE.zone, PUZZLE_SPLICE.zone_before
+    assert before < zone
+    keepouts = [(200.0, 225.0)]
+    assert len(plan_seams(461.0, 229.0, keepouts, zone, last_extra=PUZZLE_SPLICE.reach)) == 2
+    seams = plan_seams(461.0, 229.0, keepouts, zone, last_extra=PUZZLE_SPLICE.reach, zone_before=before)
+    assert len(seams) == 1
+    assert seams[0] - before >= 225.0
+
+
+def test_the_splice_zone_check_keeps_the_same_lopsided_band_as_the_planner() -> None:
+    panel = Panel("lopsided", 461.0, 81.0, 9.0, FRAME, Bed(), [(200.0, 225.0)], splice=PUZZLE_SPLICE)
+    (seam,) = panel.seams_u
+    assert not panel.in_splice_zone(seam - PUZZLE_SPLICE.zone_before - 0.6, 40.0, 0.5)
+    assert panel.in_splice_zone(seam + PUZZLE_SPLICE.zone - 0.1, 40.0, 0.0)

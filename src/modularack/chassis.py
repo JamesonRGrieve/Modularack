@@ -93,6 +93,8 @@ COVER_THICKNESS = FLOOR_THICKNESS
 """The cover sits between the full-height side walls, which screw into captive nuts in its edges."""
 COVER_RECESS = 1.0
 CORNER_RESERVE_MARGIN = 2.0
+RAIL_LIP = 10.0
+"""Floor kept whole beyond a drawer rail's groove, so no seam cuts into the lip a lifted tab bears on."""
 MODULE_TAB_PITCH = 40.0
 SHORT_TAB_LENGTH = 8.0
 """Rail tabs on a short module (a vent or blank)."""
@@ -181,7 +183,7 @@ class RackChassis(Component):
     """Front modules as drawers (`toolless`): dovetail tabs on their side plates slide in rails from the
     floor's (or the shelf's) front edge, and a sprung detent holds them home. No screws hold them in, and
     they come out with the cover on. Shelves thicken to the floor's thickness to take the rails."""
-    puzzle_seams: bool = False
+    puzzle_seams: bool = True
     """Join oversize panels' segments with jigsaw knobs (`puzzle`) instead of screwed splice strips."""
     screwed_wall_seams: bool | None = None
     """Keep screwed splice strips in the side walls' seams even with `puzzle_seams`. None decides:
@@ -462,23 +464,31 @@ class RackChassis(Component):
         side_lines = sorted({y for c in cassettes.values() for y in (c.slot.y_left, c.slot.y_right)})
         # Floor/cover v runs from -w/2 (floor) or +w/2 (cover); keep seams off cassette side plates and bosses.
         fw = self.floor_width
-        floor_keep_v = [(y - SIDE_THICKNESS - 4 + fw / 2, y + SIDE_THICKNESS + 4 + fw / 2) for y in side_lines]
+        # Drawer rails' grooves run beside the side plates, each with its lip beyond.
+        groove = lid.TAB_TOP + lid.TAB_UNDERCUT + lid.CLEARANCE + RAIL_LIP if self.toolless_modules else 4.0
+        floor_keep_v = [
+            (y - SIDE_THICKNESS - groove + fw / 2, y + SIDE_THICKNESS + groove + fw / 2) for y in side_lines
+        ]
         floor_keep_v += [(y + fw / 2 - boss, y + fw / 2 + boss) for _, y in standoffs.values()]
         floor_keep_u = [(x - e - boss, x - e + boss) for x, _ in standoffs.values()]
         inside = w / 2 - t
         cover_keep_v = [(inside - y - SIDE_THICKNESS - 4, inside - y + SIDE_THICKNESS + 4) for y in side_lines]
-        self.floor = Panel(
-            f"{self.name}_floor",
-            d - e,
-            fw,
-            f,
-            Frame(Vector(e, -fw / 2, 0), Vector(1, 0, 0), Vector(0, 0, 1)),
-            self.bed,
-            floor_keep_u,
-            floor_keep_v,
-            Vector(0, 0, -1),
-            splice=self.splice,
-        )
+
+        def floor(keep_u: list[tuple[float, float]]) -> Panel:
+            return Panel(
+                f"{self.name}_floor",
+                d - e,
+                fw,
+                f,
+                Frame(Vector(e, -fw / 2, 0), Vector(1, 0, 0), Vector(0, 0, 1)),
+                self.bed,
+                floor_keep_u + keep_u,
+                floor_keep_v,
+                Vector(0, 0, -1),
+                splice=self.splice,
+            )
+
+        self.floor = floor([])
         # The side walls run the chassis's full height, so a corner can print upright in one piece with
         # its ear (one_piece); the cover sits between them.
         cover_frame = Frame(Vector(e, inside, h - COVER_RECESS), Vector(1, 0, 0), Vector(0, 0, -1))
@@ -548,11 +558,15 @@ class RackChassis(Component):
             self.left_wall, self.right_wall = walls()
         except ValueError:
             # The floor's and the cover's seams between them left the walls nowhere to stagger theirs (a
-            # puzzle seam's reach can give the floor one more segment than the cover). Lay the cover's seams
-            # over the floor's instead: keep it out of everything but a window at each floor seam.
-            if not self.floor.seams_u or self.cover.seams_u == self.floor.seams_u:
+            # puzzle seam's reach, or a tool-less cover's tabs, can give one of them a segment more than the
+            # other). Lay the cover's seams over the floor's, or else the floor's over the cover's: keep it out
+            # of everything but a window at each of the other's seams.
+            if self.cover.seams_u == self.floor.seams_u:
                 raise
-            self.cover = cover(follow_seams(self.floor.seams_u, d - e, self.cover.splice.zone))
+            try:
+                self.cover = cover(follow_seams(self.floor.seams_u, d - e, self.cover.splice.zone))
+            except ValueError:
+                self.floor = floor(follow_seams(self.cover.seams_u, d - e, self.floor.splice.zone))
             self.left_wall, self.right_wall = walls()
         self.rear_wall = Panel(
             f"{self.name}_rear_wall",
@@ -965,7 +979,7 @@ class RackChassis(Component):
             pu0, pu1 = floor.u_bounds[i], floor.u_bounds[i + 1]
             pv0, pv1 = floor.v_bounds[j], floor.v_bounds[j + 1]
             a = max(u0, pu0 + (zone if i > 0 else 0.0))
-            b = min(u1, pu1 - (zone if i < len(floor.u_bounds) - 2 else 0.0))
+            b = min(u1, pu1 - (floor.splice.zone_before if i < len(floor.u_bounds) - 2 else 0.0))
             if (
                 a >= b
                 or v1 <= pv0 + (zone if j > 0 else 0.0)

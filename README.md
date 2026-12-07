@@ -87,8 +87,8 @@ drive dimensions, the SFF-8323 / SFF-8223 drive connector position, and fan scre
 
   To open, reverse it: press the cover's arm in, slide the cover back and lift; press each rear arm's
   top end in and lift the rear wall; slide the side walls forward and lift. The side walls stand 3 mm in
-  from the floor's edges, so the floor keeps a solid lip outboard of each groove. The ears, the panel
-  splices and the front modules stay screwed: they go together once.
+  from the floor's edges, so the floor keeps a solid lip outboard of each groove. The ears, the front
+  modules and any strip splices stay screwed: they go together once.
 - **Mounting** (`ear_style=`, `one_piece=`, `knee_brace_units=`), for the worst case of a chassis
   hung from two front posts:
   - `EarStyle.SCREW`: slotted ears for M6 rack screws, in round, threaded or cage-nut holes.
@@ -161,22 +161,25 @@ them, so the structure is arranged so the real loads run along the layers:
   weight bears in compression rather than hanging on the inserts. The side walls run the
   chassis's full height (so a corner can print upright in one piece); the 7 mm cover sits
   between them, 1 mm below their top, held by screws into captive nuts in T-slots in its edges.
-- *Flush splice* (the default for seams in parts bigger than the bed): a strip set into matching rebates
-  on the inner faces of both pieces, screwed down into inserts. Both faces stay flush, so modules slide
+- *Puzzle seam* (the default for seams in parts bigger than the bed, no screws): the low segment's edge
+  carries rounded-head jigsaw knobs that drop into sockets in its neighbour. The knob prints as an
+  in-plane profile, so it carries tension and shear across the seam along the layers. Its lower part is
+  1 mm narrower, stepping out at 40 degrees onto a ledge in the socket, so the segment rests on its
+  neighbour and a sagging panel can't hinge at the seam. In the side walls, at the first seam behind the
+  ear, the knob is x5.7 (10 in 1U) to x38 (10 in 4U) and x2.3 (19 in 1U) to x16 (19 in 4U), solid model
+  (`python -m modularack.puzzle_fea`). PLA joinery tests put a rounded head ahead of a dovetail
+  (Galway/ATU, *Results in Engineering* 2026). As printed (4 perimeters, the infill ignored), the
+  sockets' jaws hold x2.5 (19 in 1U) to x20 (10 in 2U), so the knob governs. A 19 in 1U wall is low
+  enough for only one knob, which carries the whole seam's bending and holds only x1.7-2.0 as printed at
+  any knob size, so its walls keep the flush splice (`screwed_wall_seams`). So do a one-piece corner's
+  walls: printed standing upright, the knob's outline would leave the undersides of its head and neck as
+  ceilings. Where the floor and the cover come out with different numbers of segments, the cover lays its
+  seams over the floor's (or the floor over the cover's) so the walls still stagger theirs. The band kept
+  clear around a seam is lopsided: 13.15 mm behind it, where the socket is cut, but only 2.9 mm in front,
+  where the knob leaves just its root reliefs, so ribs and features may run up to the knob's edge.
+- *Flush splice* (`puzzle_seams=False`, and the walls named above): a strip set into matching rebates on
+  the inner faces of both pieces, screwed down into inserts. Both faces stay flush, so modules slide
   over seams and the outside of the chassis stays flat.
-- *Puzzle seam* (`puzzle_seams=True`, no screws): the low segment's edge carries rounded-head jigsaw
-  knobs that drop into sockets in its neighbour. The knob prints as an in-plane profile, so it carries
-  tension and shear across the seam along the layers. Its lower part is 1 mm narrower, stepping out at
-  40 degrees onto a ledge in the socket, so the segment rests on its neighbour and a sagging panel can't
-  hinge at the seam. In the side walls, at the first seam behind the ear, the knob is x5.7 (10 in 1U) to
-  x38 (10 in 4U) and x2.3 (19 in 1U) to x16 (19 in 4U), solid model (`python -m modularack.puzzle_fea`).
-  PLA joinery tests put a rounded head ahead of a dovetail (Galway/ATU, *Results in Engineering* 2026).
-  As printed (4 perimeters, the infill ignored), the sockets' jaws hold x2.5 (19 in 1U) to x20 (10 in
-  2U), so the knob governs. A 19 in 1U wall is low enough for only one knob, which carries the whole
-  seam's bending and holds only x1.7-2.0 as printed at any knob size, so its walls keep the flush splice
-  (`screwed_wall_seams`). So do a one-piece corner's walls: printed standing upright, the knob's outline
-  would leave the undersides of its head and neck as ceilings. Where the knob's reach gives the floor one
-  more segment than the cover, the cover lays its seams over the floor's so the walls still stagger theirs.
 - Neighbouring modules are bolted together side by side (screw and captive nut), and the
   outer modules to the chassis walls.
 - *Interrupted dovetail* (the tool-less box): short tabs whose 45 degree flank rises from a 1 mm flat

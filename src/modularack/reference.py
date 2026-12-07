@@ -60,7 +60,7 @@ def chassis_19_inch(
     toolless_box: bool = False,
     toolless_modules: bool = False,
     toolless_sleds: bool = False,
-    puzzle_seams: bool = False,
+    puzzle_seams: bool = True,
 ) -> RackChassis:
     """Even rows: three 3.5 in bays. Odd rows: four 2.5 in bays. ATX board behind."""
     chassis = RackChassis(
@@ -97,7 +97,7 @@ def chassis_10_inch(
     toolless_box: bool = False,
     toolless_modules: bool = False,
     toolless_sleds: bool = False,
-    puzzle_seams: bool = False,
+    puzzle_seams: bool = True,
 ) -> RackChassis:
     """Each row: one bay (3.5 in on even rows, 2.5 in on odd) with a vent beside it. Mini-ITX board behind."""
     chassis = RackChassis(
