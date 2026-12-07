@@ -135,6 +135,19 @@ def plan_seams(
 SEAM_SEARCH_STEP = 0.5
 
 
+def follow_seams(seams: list[float], length: float, zone: float) -> list[tuple[float, float]]:
+    """Keepouts that leave a panel `length` long room for a seam only at each of `seams` (within a search step
+    either way), so `plan_seams` lays its seams over another panel's."""
+    window = zone + SEAM_SEARCH_STEP
+    keepouts: list[tuple[float, float]] = []
+    start = -1.0
+    for seam in sorted(seams):
+        keepouts.append((start, seam - window))
+        start = seam + window
+    keepouts.append((start, length + 1.0))
+    return keepouts
+
+
 def _seams_for(
     length: float,
     max_segment: float,

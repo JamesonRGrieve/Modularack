@@ -174,7 +174,9 @@ them, so the structure is arranged so the real loads run along the layers:
   As printed (4 perimeters, the infill ignored), the sockets' jaws hold x2.5 (19 in 1U) to x20 (10 in
   2U), so the knob governs. A 19 in 1U wall is low enough for only one knob, which carries the whole
   seam's bending and holds only x1.7-2.0 as printed at any knob size, so its walls keep the flush splice
-  (`screwed_wall_seams`).
+  (`screwed_wall_seams`). So do a one-piece corner's walls: printed standing upright, the knob's outline
+  would leave the undersides of its head and neck as ceilings. Where the knob's reach gives the floor one
+  more segment than the cover, the cover lays its seams over the floor's so the walls still stagger theirs.
 - Neighbouring modules are bolted together side by side (screw and captive nut), and the
   outer modules to the chassis walls.
 - *Interrupted dovetail* (the tool-less box): short tabs whose 45 degree flank rises from a 1 mm flat

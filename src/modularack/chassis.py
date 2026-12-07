@@ -53,7 +53,7 @@ from .hooks import (
     spring_housing_depth,
 )
 from .joints import EDGE_JOINT_END_MARGIN, Hardware, LapFastening, edge_joint, edge_positions, lap_joint
-from .layout import DEFAULT_BED, PUZZLE_SPLICE, SPLICE, Bed, Panel
+from .layout import DEFAULT_BED, PUZZLE_SPLICE, SPLICE, Bed, Panel, follow_seams
 from .plate import Boss, BossPocket, Edge, Feature, Frame, Plate, RectCut, Rib, Slot, ThroughHole, feature_extent
 from .power import PowerSupplyBay
 from .print_settings import SOLID
@@ -184,10 +184,12 @@ class RackChassis(Component):
     puzzle_seams: bool = False
     """Join oversize panels' segments with jigsaw knobs (`puzzle`) instead of screwed splice strips."""
     screwed_wall_seams: bool | None = None
-    """Keep screwed splice strips in the side walls' seams even with `puzzle_seams`. None decides by the
-    analysis: a 19 in 1U wall is low enough for only one knob, which carries the whole seam's bending
-    (about 175 N) and holds only x1.7-2.0 as printed at any knob size, so it stays screwed. Every other wall
-    holds x3 or better (`puzzle_fea`), with the sockets' jaws stronger than the knobs."""
+    """Keep screwed splice strips in the side walls' seams even with `puzzle_seams`. None decides:
+    - a 19 in 1U wall is low enough for only one knob, which carries the whole seam's bending (about 175 N)
+      and holds only x1.7-2.0 as printed at any knob size, so it stays screwed. Every other wall holds x3
+      or better (`puzzle_fea`), with the sockets' jaws stronger than the knobs;
+    - a one-piece corner prints standing upright, where the knob's outline lies in a vertical plane and the
+      undersides of its head and neck would be ceilings, so its walls stay screwed too."""
     toolless_sleds: bool = False
     """Drive sleds hold their drives on printed pins (`sled`) instead of four screws each."""
     toolless_cover: bool = False
@@ -219,7 +221,7 @@ class RackChassis(Component):
             self.toolless_cover = True
         self.splice = PUZZLE_SPLICE if self.puzzle_seams else SPLICE
         if self.screwed_wall_seams is None:
-            self.screwed_wall_seams = self.rack.name == RACK_19_INCH.name and self.units == 1
+            self.screwed_wall_seams = self.one_piece or (self.rack.name == RACK_19_INCH.name and self.units == 1)
         self.wall_splice = SPLICE if self.screwed_wall_seams else self.splice
         self.floor_width = self.rack.opening - 2 * SIDE_CLEARANCE
         self.wall_inset = toolless.WALL_INSET if self.toolless_box else 0.0
@@ -488,52 +490,70 @@ class RackChassis(Component):
             )
             cover_keep_v = [(2 * inside - b, 2 * inside - a) for a, b in cover_keep_v]
             cover_bed = replace(self.bed, margin=self.bed.margin + lid.TAB_REACH)
-        self.cover = Panel(
-            f"{self.name}_cover",
-            d - e,
-            w - 2 * t,
-            COVER_THICKNESS,
-            cover_frame,
-            cover_bed,
-            [],
-            cover_keep_v,
-            Vector(0, 0, 1),
-            splice=self.splice,
-        )
-        # Stagger wall seams against floor and cover seams so every seam is bridged by a continuous panel.
-        box_seams = self.floor.seams_u + self.cover.seams_u
-        left_keep = [(s - SEAM_STAGGER, s + SEAM_STAGGER) for s in box_seams]
-        right_keep = [(d - e - s - SEAM_STAGGER, d - e - s + SEAM_STAGGER) for s in box_seams]
+
+        def cover(keep_u: list[tuple[float, float]]) -> Panel:
+            return Panel(
+                f"{self.name}_cover",
+                d - e,
+                w - 2 * t,
+                COVER_THICKNESS,
+                cover_frame,
+                cover_bed,
+                keep_u,
+                cover_keep_v,
+                Vector(0, 0, 1),
+                splice=self.splice,
+            )
+
         # A one-piece corner prints its ear (and a spring hook's housing) in front of the wall's first segment.
         reserve = 0.0
         if self.one_piece:
             reserve = e + (spring_housing_depth() if self.ear_style is EarStyle.SNAP else 0.0) + CORNER_RESERVE_MARGIN
-        self.left_wall = Panel(
-            f"{self.name}_left_wall",
-            d - e,
-            h - f,
-            t,
-            Frame(Vector(e, w / 2, f), Vector(1, 0, 0), Vector(0, -1, 0)),
-            self.bed,
-            left_keep,
-            explode_direction=Vector(0, 1, 0),
-            reserve_start=reserve,
-            seams_from_start=True,
-            splice=self.wall_splice,
-        )
-        self.right_wall = Panel(
-            f"{self.name}_right_wall",
-            d - e,
-            h - f,
-            t,
-            Frame(Vector(d, -w / 2, f), Vector(-1, 0, 0), Vector(0, 1, 0)),
-            self.bed,
-            right_keep,
-            explode_direction=Vector(0, -1, 0),
-            reserve_end=reserve,
-            seams_from_start=True,
-            splice=self.wall_splice,
-        )
+
+        def walls() -> tuple[Panel, Panel]:
+            # Stagger wall seams against floor and cover seams so every seam is bridged by a continuous panel.
+            box_seams = self.floor.seams_u + self.cover.seams_u
+            left_keep = [(s - SEAM_STAGGER, s + SEAM_STAGGER) for s in box_seams]
+            right_keep = [(d - e - s - SEAM_STAGGER, d - e - s + SEAM_STAGGER) for s in box_seams]
+            left = Panel(
+                f"{self.name}_left_wall",
+                d - e,
+                h - f,
+                t,
+                Frame(Vector(e, w / 2, f), Vector(1, 0, 0), Vector(0, -1, 0)),
+                self.bed,
+                left_keep,
+                explode_direction=Vector(0, 1, 0),
+                reserve_start=reserve,
+                seams_from_start=True,
+                splice=self.wall_splice,
+            )
+            right = Panel(
+                f"{self.name}_right_wall",
+                d - e,
+                h - f,
+                t,
+                Frame(Vector(d, -w / 2, f), Vector(-1, 0, 0), Vector(0, 1, 0)),
+                self.bed,
+                right_keep,
+                explode_direction=Vector(0, -1, 0),
+                reserve_end=reserve,
+                seams_from_start=True,
+                splice=self.wall_splice,
+            )
+            return left, right
+
+        self.cover = cover([])
+        try:
+            self.left_wall, self.right_wall = walls()
+        except ValueError:
+            # The floor's and the cover's seams between them left the walls nowhere to stagger theirs (a
+            # puzzle seam's reach can give the floor one more segment than the cover). Lay the cover's seams
+            # over the floor's instead: keep it out of everything but a window at each floor seam.
+            if not self.floor.seams_u or self.cover.seams_u == self.floor.seams_u:
+                raise
+            self.cover = cover(follow_seams(self.floor.seams_u, d - e, self.cover.splice.zone))
+            self.left_wall, self.right_wall = walls()
         self.rear_wall = Panel(
             f"{self.name}_rear_wall",
             w - 2 * t,

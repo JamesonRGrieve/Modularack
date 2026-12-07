@@ -6,8 +6,9 @@ import pytest
 from build123d import Location, Part, Vector
 
 from modularack import puzzle
+from modularack.chassis import SEAM_STAGGER
 from modularack.checks import check
-from modularack.layout import PUZZLE_SPLICE, Bed, Panel, SeamStyle
+from modularack.layout import PUZZLE_SPLICE, Bed, Panel, SeamStyle, follow_seams, plan_seams
 from modularack.plate import Frame, Plate
 from modularack.printability import fits_bed, overhangs
 from modularack.reference import chassis_10_inch, chassis_19_inch
@@ -81,3 +82,25 @@ def test_a_puzzled_19_inch_2u_puzzles_its_side_walls_too() -> None:
     chassis = chassis_19_inch(2, puzzle_seams=True)
     assert not chassis.screwed_wall_seams
     assert chassis.left_wall.splice.style is SeamStyle.PUZZLE
+
+
+def test_a_puzzled_one_piece_corner_keeps_screwed_wall_seams_and_prints_without_support() -> None:
+    chassis = chassis_19_inch(2, one_piece=True, puzzle_seams=True)
+    assert chassis.screwed_wall_seams
+    walls = {n: p for n, p in chassis.printable_parts().items() if "_left_wall" in n or "_right_wall" in n}
+    assert walls
+    assert [n for n, p in walls.items() if overhangs(p)] == []
+
+
+def test_follow_seams_leaves_room_for_seams_only_at_the_given_ones() -> None:
+    keepouts = follow_seams([120.0, 250.0], 371.0, 13.0)
+    assert plan_seams(371.0, 229.0, keepouts, 13.0) == pytest.approx([120.0, 250.0], abs=0.5)
+
+
+def test_a_puzzled_10_inch_1u_lays_its_cover_seams_over_the_floors_so_the_walls_can_stagger() -> None:
+    chassis = chassis_10_inch(1, puzzle_seams=True)
+    assert chassis.cover.seams_u == pytest.approx(chassis.floor.seams_u, abs=0.5)
+    for wall_seam in chassis.left_wall.seams_u:
+        assert all(abs(wall_seam - s) >= SEAM_STAGGER for s in chassis.floor.seams_u)
+    report = check(chassis)
+    assert report.clean, report
