@@ -12,14 +12,19 @@ within the server's own units and raises the server `HOLE_LIFT` (about a square 
 ledge instead; its ears then sit off the hole pattern.
 
 A rail is longer than the bed, so it prints as full-thickness segments butted end to end (each lying on
-its outer face, so bending runs along the layers), joined by splice plates on the web's outer face:
-printed diamond pins through plate and web at the top and bottom of the web carry the bending couple.
-The joint nearest the rear (where bending is smallest) is a vernier, the plate's holes 10 mm apart against
-the rear segment's 9 mm, so the rail sets to any post spacing in its range to the millimetre. End plates
-bear on the posts' inner faces with a peg through every square hole the rail spans.
+its outer face, so bending runs along the layers). A fixed joint is a jigsaw in the web itself, the panel
+seams' knob (`puzzle`) through the web's thickness: the knobs carry the bending couple's tension in the
+layers' plane, and the butting ends bear its compression. A knob belongs to the joint's rear segment and
+points forward, so the end segments go into their posts first and each middle one drops in sideways, from
+the front; a clip dropped over the web's top across the butt keeps the two from parting sideways, and lifts
+off. The joint nearest the rear (where bending is smallest) is a vernier: a splice plate on the web's outer
+face, its holes 10 mm apart against the rear segment's 9 mm, pinned, so the rail sets to any post spacing in
+its range to the millimetre. End plates bear on the posts' inner faces with a peg through every square hole
+the rail spans.
 
 `shelf=True` adds cross-beams hung on the ledges and deck plates on them, for gear that isn't rack-mounted
-(it needs `Sacrifice.UNIT`: the beams hang in the sacrificed U).
+(it needs `Sacrifice.UNIT`: the beams hang in the sacrificed U). Each beam is two halves joined at the middle
+by the same jigsaw, the right half's knobs in the left's sockets, with a clip sunk flush in the beam's top.
 """
 
 from __future__ import annotations
@@ -31,6 +36,7 @@ from enum import StrEnum
 
 from build123d import Box, Location, Part, Plane, RegularPolygon, Vector, extrude
 
+from . import puzzle
 from .component import Component
 from .hooks import HOOK_VERTICAL_CLEARANCE, SQUARE_HOLE
 from .layout import DEFAULT_BED, Bed
@@ -93,6 +99,18 @@ PIN = 5.0
 PIN_CLEARANCE = 0.2
 PIN_INSET = 10.0
 """Pin rows sit this far inside the web's top and bottom."""
+KNOB_MARGIN = 8.0
+"""From a web's (or beam's) top and bottom to the nearest knob's centre."""
+CLIP_LENGTH = 30.0
+"""A joint's clip along the rail, centred on the butt."""
+CLIP_WALL = 2.0
+CLIP_DEPTH = 15.0
+"""How far a clip's legs reach down the web's faces."""
+CLIP_CLEARANCE = 0.2
+KNOB_EFFICIENCY = 0.17
+"""The share of its neck's nominal tensile strength a jigsaw knob carries at x2: the socket holds only the head's
+full-width upper part, so the knob also bends across its layers. From `rail_fea` (2026-12-08): 0.18 for a rail's
+12 mm web and a shelf beam's 10 mm alike, taken a little lower."""
 PITCH_A = 10.0
 PITCH_B = 9.0
 VERNIER_ENGAGE = 100.0
@@ -179,12 +197,33 @@ class RailLayout:
         """Rack x of each butt joint at the shortest span; the last is the vernier (near the rear, where the
         bending moment is smallest)."""
         reach = self.rear(self.span[0]) - self.front
-        count = math.ceil(reach / SEGMENT_MAX)
+        # A segment's knobs reach past its front butt: leave them room on the bed.
+        count = math.ceil(reach / (SEGMENT_MAX - puzzle.REACH))
         return [self.front + reach * k / count for k in range(1, count)]
 
     def segments(self) -> list[tuple[float, float]]:
         bounds = [self.front, *self.butts(), self.rear(self.span[0])]
         return list(itertools.pairwise(bounds))
+
+    def knob_stations(self) -> list[float]:
+        """z of each knob along a fixed joint's butt, above and below the ledge, never beside it: a socket there
+        would print under the ledge, and the ledge would stop its neighbour's knob lifting out inboard."""
+        stations = []
+        for z0, z1 in ((self.bottom, self.ledge_top - LEDGE_THICKNESS), (self.ledge_top, self.top)):
+            if z1 - z0 >= 2 * KNOB_MARGIN:
+                stations += [z0 + z for z in puzzle.stations(z1 - z0, KNOB_MARGIN, KNOB_MARGIN)]
+        return stations
+
+    @property
+    def thickness(self) -> float:
+        wi, wo = self.web
+        return abs(wo - wi)
+
+    def knob_frame(self, joint: int, z: float) -> Plane:
+        """A fixed joint's knob frame: (across, along, w) = forward from the rear segment into the front one,
+        up or down, and in from the web's outer face (the face the segments print on)."""
+        _, wo = self.web
+        return Plane(origin=(self.butts()[joint], wo, z), x_dir=(-1, 0, 0), z_dir=(0, -self.side, 0))
 
     def splice(self, joint: int) -> tuple[float, float]:
         """A splice plate's rack x range at the shortest span."""
@@ -257,11 +296,21 @@ class RailSegment(Component):
         part = _box(x0, x1, wi, wo, g.bottom, g.top)
         part += _box(x0, x1, *ledge_y, g.ledge_top - LEDGE_THICKNESS, g.ledge_top)
         if k > 0:
-            for x in g.holes(k - 1, "rear"):
-                part -= self._holes(x)
+            if g.is_vernier(k - 1):
+                for x in g.holes(k - 1, "rear"):
+                    part -= self._holes(x)
+            else:
+                for z in g.knob_stations():
+                    frame = g.knob_frame(k - 1, z)
+                    part += frame * puzzle.knob_solid(g.thickness)
+                    part -= frame * puzzle._ears(puzzle.root_ear_centres(), g.thickness)
         if k < len(segs) - 1:
-            for x in g.holes(k, "front"):
-                part -= self._holes(x)
+            if g.is_vernier(k):
+                for x in g.holes(k, "front"):
+                    part -= self._holes(x)
+            else:
+                for z in g.knob_stations():
+                    part -= g.knob_frame(k, z) * puzzle.knob_solid(g.thickness, puzzle.CLEARANCE)
         if k == 0:
             part += self._end(g.front, +1)
         if k == len(segs) - 1:
@@ -300,8 +349,34 @@ def _pin_pair(g: RailLayout, x: float, y0: float, y1: float, size: float) -> Par
     return _pin(x, y0, y1, low, size) + _pin(x, y0, y1, high, size)
 
 
+class RailClip(Component):
+    """A U dropped over the web's top across a fixed joint's butt, its legs down both faces: it keeps the
+    segments from parting sideways, and lifts off. Printed upside down, on its top."""
+
+    def __init__(self, name: str, layout: RailLayout, joint: int) -> None:
+        super().__init__(name)
+        self.layout, self.joint = layout, joint
+        self.print_location = Location(Plane(origin=(0, 0, 0), x_dir=(1, 0, 0), z_dir=(0, 0, -1))).inverse()
+
+    def solids(self) -> dict[str, Part]:
+        g = self.layout
+        butt = g.butts()[self.joint]
+        wi, wo = g.web
+        c, t = CLIP_CLEARANCE, CLIP_WALL
+        return {"part": _clip(butt, wi, wo, g.side, g.top, c, t)}
+
+
+def _clip(centre: float, inner: float, outer: float, side: float, top: float, c: float, t: float) -> Part:
+    """A U over a web from `inner` to `outer` (y, `side` pointing outboard), centred at x `centre`."""
+    x0, x1 = centre - CLIP_LENGTH / 2, centre + CLIP_LENGTH / 2
+    far_in, far_out = inner - side * (c + t), outer + side * (c + t)
+    clip = _box(x0, x1, far_in, far_out, top + c, top + c + t)
+    clip += _box(x0, x1, far_in, inner - side * c, top - CLIP_DEPTH, top + c)
+    return clip + _box(x0, x1, outer + side * c, far_out, top - CLIP_DEPTH, top + c)
+
+
 class SplicePlate(Component):
-    """The plate on a rail's outer face that joins two segments, pinned to both."""
+    """The plate on a rail's outer face that joins two segments at the vernier, pinned to both."""
 
     def __init__(self, name: str, layout: RailLayout, joint: int) -> None:
         super().__init__(name)
@@ -340,6 +415,9 @@ class Strength:
 
     bending: float
     lap_pins: float
+    """The vernier's pins."""
+    knobs: float
+    """A fixed joint's most loaded knob's neck, in tension and shear."""
     deflection: float
     """mm at mid-span."""
 
@@ -357,8 +435,19 @@ def rail_strength(layout: RailLayout, strength: float = 51.0, modulus: float = 2
     bending = moment / (SPLICE_THICKNESS * height**2 / 6)
     couple = moment / (layout.pin_rows[1] - layout.pin_rows[0])
     bearing = couple / (PIN * SPLICE_THICKNESS)
+    tension, shear = knob_demand(layout.knob_stations(), layout.top, moment, load / 2)
+    neck = math.hypot(tension, shear) / (puzzle.NECK * thickness)
     second = thickness * height**3 / 12
-    return Strength(strength / bending, strength / bearing, load * span**3 / (48 * modulus * second))
+    knobs = KNOB_EFFICIENCY * strength / neck
+    return Strength(strength / bending, strength / bearing, knobs, load * span**3 / (48 * modulus * second))
+
+
+def knob_demand(stations: list[float], pivot: float, moment: float, shear: float) -> tuple[float, float]:
+    """The most loaded knob's tension and each knob's shear at a jigsaw butt: the butting ends bear about
+    `pivot` (the top, for a sagging beam), and each knob's tension grows with its distance from it, as a
+    bolted flange's do (`puzzle_fea`)."""
+    arms = [abs(pivot - z) for z in stations]
+    return moment * max(arms) / sum(a * a for a in arms), shear / len(stations)
 
 
 class ServerRails(Component):
@@ -381,6 +470,9 @@ class ServerRails(Component):
             for k in range(len(layout.segments())):
                 self.add_child(RailSegment(f"{self.name}_{side_name}_{k}", layout, k))
             for j in range(len(layout.butts())):
+                if not layout.is_vernier(j):
+                    self.add_child(RailClip(f"{self.name}_{side_name}_clip_{j}", layout, j))
+                    continue
                 self.add_child(SplicePlate(f"{self.name}_{side_name}_splice_{j}", layout, j))
                 # At the shortest span the vernier's first plate hole lines up with the rear segment's first.
                 pins = [layout.holes(j, "front")[0], layout.holes(j, "rear")[0]]
@@ -395,7 +487,7 @@ class ServerRails(Component):
             for n, x in enumerate(self.shelf.beams()):
                 for half, side_name in ((1.0, "left"), (-1.0, "right")):
                     self.add_child(ShelfBeam(f"{self.name}_beam_{n}_{side_name}", self.shelf, x, half))
-                self.add_child(BeamSplice(f"{self.name}_beam_{n}_splice", self.shelf, x))
+                self.add_child(BeamClip(f"{self.name}_beam_{n}_clip", self.shelf, x))
             for n, tile in enumerate(deck_tiles(self.shelf, bed)):
                 self.add_child(DeckPlate(f"{self.name}_deck_{n}", self.shelf, *tile))
 
@@ -410,8 +502,6 @@ BEAM_TAB = 6.0
 BEAM_SPACING = 150.0
 """Most a deck plate spans between beams."""
 DECK_THICKNESS = 6.0
-BEAM_SPLICE = 60.0
-"""A beam's centre splice plate, each side of the joint."""
 STRENGTH_PLA = 51.0
 SAFETY = 2.0
 
@@ -442,17 +532,27 @@ class ShelfLayout:
         count = math.ceil((x1 - x0) / BEAM_SPACING) + 1
         return [x0 + (x1 - x0) * k / (count - 1) for k in range(count)]
 
-    def pin_rows(self) -> tuple[float, float]:
+    def knob_stations(self) -> list[float]:
+        """z of each knob along a beam's centre seam, below the clip's notch."""
         z0, z1 = self.beam_z
-        return z0 + PIN_INSET, z1 - PIN_INSET
+        top = z1 - CLIP_WALL - CLIP_CLEARANCE
+        return [z0 + z for z in puzzle.stations(top - z0, KNOB_MARGIN, KNOB_MARGIN)]
+
+    def knob_frame(self, x: float, z: float) -> Plane:
+        """(across, along, w) = from the right half into the left, up or down, and forward from the beam's rear
+        face (the face it prints on)."""
+        return Plane(origin=(x + BEAM_THICKNESS, 0, z), x_dir=(0, 1, 0), z_dir=(-1, 0, 0))
 
     def capacity(self) -> float:
         """kg the shelf carries at x2: each beam a point load at its centre (worse than a spread load),
-        limited by bending at the splice plate and the bearing of its pins' couple."""
+        limited by bending at its centre and its most loaded knob's neck (`knob_demand`, its shear left out:
+        at the centre it is half the load, small beside the tension)."""
         z0, z1 = self.beam_z
         height, span = z1 - z0, self.beam_span[1] - self.beam_span[0]
         allow = STRENGTH_PLA / SAFETY
-        moment = min(allow * BEAM_THICKNESS * height**2 / 6, allow * PIN * BEAM_THICKNESS * (z1 - z0 - 2 * PIN_INSET))
+        unit, _ = knob_demand(self.knob_stations(), z1, 1.0, 0.0)
+        knob = KNOB_EFFICIENCY * allow * puzzle.NECK * BEAM_THICKNESS
+        moment = min(allow * BEAM_THICKNESS * height**2 / 6, knob / unit)
         per_beam = 4 * moment / span
         return len(self.beams()) * per_beam / (1000 * GRAVITY)
 
@@ -491,39 +591,38 @@ class ShelfBeam(Component):
         # Its end sits on the ledge: cut away below the ledge's top over the ledge's width.
         ledge_inner = self.half * (g.rack.opening / 2 - LEDGE_REACH - 0.5)
         beam -= _box(self.x - 1, self.x + BEAM_THICKNESS + 1, ledge_inner, end + self.half, z0 - 1, g.ledge_top)
-        for y in _beam_pins(self.half):
-            for z in s.pin_rows():
-                beam -= _cross_pin(self.x - 1, self.x + BEAM_THICKNESS + 1, y, z, PIN + PIN_CLEARANCE)
-        return {"part": beam}
+        t = BEAM_THICKNESS
+        for z in s.knob_stations():
+            frame = s.knob_frame(self.x, z)
+            if self.half < 0:
+                beam += frame * puzzle.knob_solid(t)
+                beam -= frame * puzzle._ears(puzzle.root_ear_centres(), t)
+            else:
+                beam -= frame * puzzle.knob_solid(t, puzzle.CLEARANCE)
+        # The clip's notch, so it sits flush under the deck.
+        c, w = CLIP_CLEARANCE, CLIP_WALL
+        notch = _box(self.x - 1, self.x + t + 1, -CLIP_LENGTH / 2 - c, CLIP_LENGTH / 2 + c, z1 - w - c, z1 + 1)
+        return {"part": beam - notch}
 
 
-def _beam_pins(half: float) -> list[float]:
-    return [half * BEAM_SPLICE / 2]
-
-
-def _cross_pin(x0: float, x1: float, y: float, z: float, size: float) -> Part:
-    shape = Plane(origin=(x0, y, z), x_dir=(0, 1, 0), z_dir=(1, 0, 0)) * RegularPolygon(size / math.sqrt(2), 4)
-    return extrude(shape, amount=x1 - x0)
-
-
-class BeamSplice(Component):
-    """The plate on a beam's front face joining its two halves, pinned to both."""
+class BeamClip(Component):
+    """A U dropped over a beam's centre seam, sunk flush in its top, its legs down both faces: it keeps the
+    halves from parting forward or back, and lifts off with the deck off. Printed upside down, on its top."""
 
     def __init__(self, name: str, shelf: ShelfLayout, x: float) -> None:
         super().__init__(name)
         self.shelf, self.x = shelf, x
-        self.print_location = Location(Plane(origin=(0, 0, 0), x_dir=(0, 1, 0), z_dir=(-1, 0, 0))).inverse()
+        self.print_location = Location(Plane(origin=(0, 0, 0), x_dir=(0, 1, 0), z_dir=(0, 0, -1))).inverse()
 
     def solids(self) -> dict[str, Part]:
-        s = self.shelf
-        z0, z1 = s.beam_z
-        x0 = self.x - SPLICE_GAP - SPLICE_THICKNESS
-        # Below the deck: the splice stops under the beam's top.
-        plate = _box(x0, self.x - SPLICE_GAP, -BEAM_SPLICE, BEAM_SPLICE, z0, z1 - DECK_THICKNESS)
-        for y in _beam_pins(1.0) + _beam_pins(-1.0):
-            for z in s.pin_rows():
-                plate -= _cross_pin(x0 - 1, self.x + 1, y, z, PIN + PIN_CLEARANCE)
-        return {"part": plate}
+        _, z1 = self.shelf.beam_z
+        c, w, t = CLIP_CLEARANCE, CLIP_WALL, BEAM_THICKNESS
+        # Its top sits in the notch, flush with the beam's; its legs run down the beam's faces.
+        y0, y1 = -CLIP_LENGTH / 2, CLIP_LENGTH / 2
+        clip = _box(self.x - c - w, self.x + t + c + w, y0, y1, z1 - w, z1)
+        for x0, x1 in ((self.x - c - w, self.x - c), (self.x + t + c, self.x + t + c + w)):
+            clip += _box(x0, x1, y0, y1, z1 - w - CLIP_DEPTH, z1)
+        return {"part": clip}
 
 
 class DeckPlate(Component):
@@ -542,7 +641,7 @@ class DeckPlate(Component):
 def rail_capacity(layout: RailLayout) -> float:
     """kg a pair of rails carries at x2: rail_strength's margins scale with the load."""
     margins = rail_strength(layout)
-    return layout.server.mass * min(margins.bending, margins.lap_pins) / SAFETY
+    return layout.server.mass * min(margins.bending, margins.lap_pins, margins.knobs) / SAFETY
 
 
 def shelf_capacity(rails: ServerRails) -> float:

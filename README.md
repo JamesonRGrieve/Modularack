@@ -111,11 +111,15 @@ drive dimensions, the SFF-8323 / SFF-8223 drive connector position, and fan scre
 - **Server rails and shelves** (`ServerRails`): for commercial rack servers (a Dell R720 by default,
   `ServerSpec` for others) in four-post square-hole racks such as APC's. A server fills the rack
   opening, so each rail is an L outboard of it: a web between the posts and a ledge under the server's
-  edge. Segments butt end to end and are joined by pinned splice plates; a 10/9 mm vernier at the rear
-  joint sets any post spacing in the range (690 to 750 mm by default) to the millimetre, and end plates
-  peg into every square hole they span. `Sacrifice.UNIT` gives the rails the U below the server and
-  keeps its ears on the hole pattern; `Sacrifice.HOLE` raises the server about one square hole instead.
-  `shelf=True` hangs cross-beams and deck plates on the ledges.
+  edge. Segments butt end to end. A fixed joint is a jigsaw cut in the web itself, the panel seams' knob
+  through its full 12 mm, with a printed clip dropped over the web's top across the butt; set the end
+  segments in their posts, drop each middle one in from the server's side, clip, and lift the clips to
+  take it apart. The rear joint is a pinned splice plate with a 10/9 mm vernier, which sets any post
+  spacing in the range (690 to 750 mm by default) to the millimetre. End plates peg into every square
+  hole they span. `Sacrifice.UNIT` gives the rails the U below the server and keeps its ears on the hole
+  pattern; `Sacrifice.HOLE` raises the server about one square hole instead. `shelf=True` hangs
+  cross-beams and deck plates on the ledges; each beam is two halves on the same jigsaw, with a clip set
+  flush in its top.
 - **Printed rack** (`PrintedRack`): posts with the EIA-310 hole pattern and captive M6 nuts,
   side panels, base and top. Two-post or four-post. Panels bigger than the bed join their segments with
   jigsaw knobs, as a chassis does (`puzzle_seams=False` for screwed splice strips). Each post stands in the
@@ -152,7 +156,7 @@ them, so the structure is arranged so the real loads run along the layers:
 | Floor, cover, shelves | outer face (a tool-less cover: inner face, so its dovetails rise from the bed) | equipment weight, spanning between walls | bending in the plate: along the layers |
 | Rear wall in a tool-less box | inner face (its tenons and teeth sit at that face) | the cover's hold-down; latching the side walls | in-plane: along the layers |
 | Latch arms (cover, rear wall) | in their plate's plane | bending as the tooth rides the wall (1.2 % strain) | along the layers |
-| Server rail segments, splice plates | outer face | the server's weight, bending the rail | along the layers |
+| Server rail segments, splice plates, shelf beams | outer face (a beam: its rear face) | the server's weight, bending the rail | along the layers |
 | Side and rear walls, module sides | outer face | weight carried to the ears; racking | in-plane: along the layers |
 | Screw ears, face plates, posts | front face | rack screws bearing on their holes | in-plane bearing: along the layers |
 | Square-hole ears, one-piece corners | the chassis's top edge (upright) | hooks and pegs pulling on and bearing in the post's holes | the post's face cuts across the layers: each hook's pull reaches the wall inside its own layer |
@@ -360,25 +364,34 @@ pulled straight up with 200 N. Worst factors at x2 over every tool-less box (10 
 
 | Joint | Load path | Capacity per tab | Worst case | Factor |
 |---|---|---|---|---|
-| Wall tab (on the floor) | the floor hangs on its 45 degree flank | 161-166 N (85 N in an upright one-piece corner) | 19 in 4U, 16.9 N a tab | x20 |
-| Floor lip over the tab | bent up, across the floor's layers | 33 N | 19 in 4U, 16.9 N a tab | x3.9 |
-| Wall lip over a cover tab | the cover pulled up | 78-82 N | 10 in, 25 N a tab | x6.2 |
+| Wall tab (on the floor) | the floor hangs on its 45 degree flank | 154 N | 19 in 4U, 8.0 N a tab | x38 |
+| Floor lip over the tab | bent up, across the floor's layers | 21-22 N | 19 in 4U, 8.0 N a tab | x5.5 |
+| Wall lip over a cover tab | the cover pulled up | 44-46 N | 10 in, 25 N a tab | x3.5 |
 
 Drawer rails (`toolless_modules`), with the heaviest module lifted at 1 g, as if the chassis were turned
-over: each rail tab carries 143 N at x2 against about 1.4 N, and the floor's rail lip 50 N (x74 at
-worst). The detent arm strains 0.64 % by FEA (0.50 % closed form; the slot's root concentrates it).
+over: each rail tab carries 167 N against at most 2.1 N, and the floor's rail lip 27-30 N (x26 at worst,
+10 in 4U). The detent arm strains 0.64 % by FEA (0.50 % closed form; the slot's root concentrates it).
 A sled's pin arm strains 0.93 % by FEA (1.14 % closed form).
 
-The floor's lip is the weak side, as expected for a lip loaded across its layers. The latch arms bend in
+The floor's lip is the weak side of the floor joint, as expected for a lip loaded across its layers. At a
+60 mm tab pitch it held only x2.6 in a 19 in 4U, so the wall tabs sit at 30 mm (`lid.FLOOR_STATION_PITCH`),
+which halves each tab's share. The cover's tabs stay at 60 mm: the 200 N lift is a handling load, not a
+sustained one. The latch arms bend in
 their plate's plane: FEA puts the cover arm at 1.15 % strain (closed form 1.16 %) and the rear arm at
 1.13 % (1.22 %), under PLA's 2 %. In a tool-less box the ears are 3 mm longer: the 19 in 1U screw ear goes
 from x3.13 / x2.44 to x2.86 / x2.52, and wall bending stays x3.3.
 
 **Server rails.** A Dell R720 (29.5 kg) on a pair of rails at their longest span, half its weight as a
-point load at mid-span (worse than its spread weight): bending x30, splice pins x6.0, sag 0.28 mm with
-`Sacrifice.UNIT`; bending x16, pins x3.5, sag 0.73 mm with `Sacrifice.HOLE`. A pair of rails carries
-88 kg at x2 (51 kg on `HOLE`). The shelf's beams carry 207 kg, so a shelf is limited by its rails' pins
-to 88 kg.
+point load at mid-span (worse than its spread weight): bending x30, the rear vernier's pins x6.0, sag
+0.28 mm with `Sacrifice.UNIT`; bending x16, pins x3.5, sag 0.73 mm with `Sacrifice.HOLE`.
+
+The jigsaw joints are solved in CalculiX (`uv run python -m modularack.rail_fea`): the most loaded knob,
+pulled by its socket, and the socket's jaws, at the joint's tension and shear with the butt bearing about the
+web's top. On `UNIT` the knob holds x6.1 and its jaws x6.5; on `HOLE`, whose web is shallower and keeps its
+knobs above the ledge, x2.4 and x3.9. The socket holds only the head's full-width upper part, so a knob
+also bends across its layers: it carries x2 at about 18 % of its neck's nominal tensile strength, and the
+closed-form ratings use 17 % (`KNOB_EFFICIENCY`). A pair of rails carries 88 kg at x2 (33 kg on `HOLE`).
+A shelf's beams carry 63 kg, where their knobs hold x2.1 in the same solve, so a shelf is rated 63 kg.
 
 The analysis drove two design changes: the ears are 9 mm thick (at 6 mm the 19 in 1U ear
 reached 14.7 MPa interlayer shear around its top screw, x1.2), and wall seams are staggered
@@ -436,16 +449,28 @@ The highest ambient (C) at which each design still holds x2 under sustained load
 
 | Chassis | PLA | PETG | ABS | ASA | PC | Nylon |
 |---|---|---|---|---|---|---|
-| 10 in 1U | - | 25 | 25 | - | 30 | - |
+| 10 in 1U | - | - | - | - | 25 | - |
+| 10 in 1U, hook ears | - | - | - | - | - | - |
 | 10 in 2U | 35 | 40 | 50 | 35 | 50 | 25 |
+| 10 in 2U, screw-braced | 30 | 35 | 50 | 30 | 45 | 20 |
+| 10 in 2U, tool-less | - | - | 30 | - | - | - |
+| 10 in 2U, drawers | - | - | 30 | - | - | - |
 | 10 in 3U | 40 | 45 | 55 | 45 | 55 | 30 |
 | 10 in 4U | 40 | 45 | 60 | 45 | 60 | 30 |
 | 15 in 4U ATX | 40 | 40 | 50 | 40 | 55 | 30 |
-| 15 in 4U ATX, tool-less | - | 25 | 40 | - | 30 | - |
+| 15 in 4U ATX, tool-less | 25 | 30 | 40 | - | 35 | - |
 | 19 in 1U (every variant) | - | - | - | - | 20 at best | - |
 | 19 in 2U | - | 25 | 25 | - | 35 | - |
+| 19 in 2U, drawers | - | - | 30 | - | 25 | - |
 | 19 in 3U | 25 | 35 | 35 | 20 | 40 | - |
+| 19 in 3U, PSU | 30 | 40 | 45 | 30 | 45 | 25 |
 | 19 in 4U | 30 | 35 | 40 | 25 | 40 | - |
+| 19 in 4U, EATX | 30 | 35 | 40 | 20 | 40 | - |
+
+Most designs are limited by their ears, some 19 in 1U ones by their walls. The tool-less boxes and the drawer
+designs are limited by their joints, solved here with jigsaw panel seams and the floor's tabs at a 30 mm
+pitch. Halving that pitch lifted the 19 in 4U EATX (whose floor lip had governed: x3.5 to x6.5 short-term at
+20 C in PLA), and moved the others little, since a different joint of theirs governs.
 
 If the shares hold, 1U chassis and the lighter 2U ones aren't rated for years under load. The creep bars
 (below) measure the real shares; nothing is redesigned on these numbers until they do.
