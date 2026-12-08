@@ -17,6 +17,17 @@ seam from hinging that way.
 All knobs of a seam belong to its low segment (the one at smaller u or v), so every segment drops onto the
 ones above it: assemble from the highest-numbered segment down. A knob stands `REACH` out past its
 segment's edge, so the low segment's length leaves that much of the bed free.
+
+A segment that prints standing on one of its edges (a one-piece corner's wall segment, printed upright with
+its ear) would leave the knob's undersides as ceilings: the round head's lower half, and the neck's lower
+edge cantilevered out from the segment. Its knobs are teardrops instead (`down`): the head comes to a 45
+degree point below, and the neck's lower edge rises at 45 degrees from a wider root to meet the head's back
+flank. The socket's lower jaw becomes a square tooth in the notch between them, so the head still hooks on
+both sides, on its round back above and on a 45 degree flank below, as a dovetail's would. Printed upright
+the knob's outline is laid down by the layers, not traced by the nozzle, so it needs no mouse ears.
+A seam whose high segment prints upright puts its knobs on that segment instead (`flip`): sockets can't
+print standing up, their jaws would hang over the neck's slot. That segment then drops onto its low
+neighbour's ledges, so the neighbour goes in first.
 """
 
 from __future__ import annotations
@@ -24,7 +35,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from build123d import Circle, Part, Plane, Pos, Rectangle, Sketch, extrude
+from build123d import Circle, Edge, Face, Part, Plane, Pos, Rectangle, Sketch, Solid, Vector, Wire, extrude
 
 from .plate import Feature, Plate
 from .relief import MOUSE_EAR
@@ -51,11 +62,58 @@ END_MARGIN = 18.0
 panel along its edges (a wall on a floor's edge, its inserts or dovetail groove, 3 + 9 mm in)."""
 
 
+APEX = HEAD_OFFSET + NECK / 2 - HEAD_RADIUS * math.sqrt(2)
+"""An upright knob's notch apex, from the seam line: where the head's lower flank meets the neck's lower edge,
+one neck width from the neck's upper edge."""
+ROOT_LINE = APEX + NECK / 2
+"""An upright knob's neck's lower edge is the line across + below = this (below: along, toward the bed)."""
+
+
 def _profile(grow: float) -> Sketch:
     """The knob's outline in (across the seam, along it), grown outward by `grow` (negative shrinks)."""
     neck = Pos((HEAD_OFFSET - 1.0) / 2, 0) * Rectangle(HEAD_OFFSET + 1.0, NECK + 2 * grow)
     head = Pos(HEAD_OFFSET, 0) * Circle(HEAD_RADIUS + grow)
     return neck + head
+
+
+def _upright_outline(grow: float, down: int) -> Wire:
+    """An upright knob's outline in (across, along), grown outward by `grow`: a teardrop head pointing `down`
+    (+1 or -1 along), the neck's lower edge rising at 45 degrees from its root (module docstring).
+
+    Built edge by edge, so every grow gives the same edges in the same order and the flare lofts between two
+    of them: OCCT's 2D offset of this outline fails at the notch's apex.
+    """
+    if down not in (1, -1):
+        raise ValueError(f"down must be +1 or -1, not {down}")
+    r, n, lean = HEAD_RADIUS + grow, NECK / 2 + grow, grow * math.sqrt(2)
+
+    def at(a: float, below: float) -> Vector:
+        return Vector(a, down * below, 0)
+
+    root_top = at(-1.0, -n)
+    junction = at(HEAD_OFFSET - math.sqrt(r * r - n * n), -n)
+    front = at(HEAD_OFFSET + r, 0.0)
+    shoulder = at(HEAD_OFFSET + r / math.sqrt(2), r / math.sqrt(2))
+    tip = at(HEAD_OFFSET, r * math.sqrt(2))
+    # The head's back flank runs on, tangent to the head, up to the notch's apex.
+    apex = at(APEX, NECK / 2 + lean)
+    root_bottom = at(-1.0, ROOT_LINE + lean + 1.0)
+    return Wire(
+        [
+            Edge.make_line(root_top, junction),
+            Edge.make_three_point_arc(junction, front, shoulder),
+            Edge.make_line(shoulder, tip),
+            Edge.make_line(tip, apex),
+            Edge.make_line(apex, root_bottom),
+            Edge.make_line(root_bottom, root_top),
+        ]
+    )
+
+
+def upright_extent(grow: float) -> tuple[float, float]:
+    """How far an upright knob (or its socket) reaches along the seam: above (away from the bed) and below."""
+    r = HEAD_RADIUS + grow
+    return r, max(ROOT_LINE + grow * math.sqrt(2), r * math.sqrt(2))
 
 
 def _ears(points: list[tuple[float, float]], thickness: float) -> Part:
@@ -85,14 +143,22 @@ def head_ear_centres() -> list[tuple[float, float]]:
     return [(junction + d, side * (NECK / 2 + d)) for side in (1, -1)]
 
 
-def knob_solid(thickness: float, grow: float = 0.0) -> Part:
+def knob_solid(thickness: float, grow: float = 0.0, down: int = 0) -> Part:
     """The knob (grow 0) or its socket (grow `CLEARANCE`), in (across, along, w), seam line at across 0.
 
     Below the shoulder it is `SHOULDER` narrower all round; it widens at `FLARE_DEGREES` up to full size.
+    `down`: an upright knob's teardrop outline (`_upright_outline`).
     """
     if not 0 < SHOULDER_HEIGHT < SHOULDER_HEIGHT + FLARE_HEIGHT < thickness:
         raise ValueError(f"A {thickness} mm panel is too thin for a puzzle seam's shoulder")
     narrow = grow - SHOULDER
+    top = SHOULDER_HEIGHT + FLARE_HEIGHT
+    if down:
+        low, high = _upright_outline(narrow, down), _upright_outline(grow, down)
+        lower = extrude(Face(low), amount=SHOULDER_HEIGHT, dir=(0, 0, 1))
+        flare = Solid.make_loft([Pos(0, 0, SHOULDER_HEIGHT) * low, Pos(0, 0, top) * high], ruled=True)
+        upper = extrude(Pos(0, 0, top) * Face(high), amount=thickness - top, dir=(0, 0, 1))
+        return lower.fuse(flare, upper).clean()
     lower = extrude(Plane.XY * _profile(narrow), amount=SHOULDER_HEIGHT, dir=(0, 0, 1))
     flare = extrude(
         Plane.XY.offset(SHOULDER_HEIGHT) * _profile(narrow),
@@ -100,7 +166,6 @@ def knob_solid(thickness: float, grow: float = 0.0) -> Part:
         dir=(0, 0, 1),
         taper=-FLARE_DEGREES,
     )
-    top = SHOULDER_HEIGHT + FLARE_HEIGHT
     upper = extrude(
         Plane.XY.offset(top) * _profile(grow),
         amount=thickness - top,
@@ -119,30 +184,54 @@ class PuzzleKnob(Feature):
 
     `seam` is the seam line in this plate's own u (`along_u`) or v; `station` is the position along the
     seam in the plate's other coordinate. Across the seam always runs toward higher u (or v): from the
-    knob's segment into the socket's.
+    knob's segment into the socket's, or toward lower u (or v) when `flip`ped: a knob on a seam's high segment.
+
+    `down` (+1 or -1, 0 for a segment printed flat): the direction along the seam, in the plate's v (or u),
+    that points to the bed when the knob's segment prints upright; the knob is then a teardrop
+    (module docstring). A socket takes its knob's `flip` and `down`.
     """
 
     seam: float
     along_u: bool
     station: float
+    flip: bool = False
+    down: int = 0
     additive = True
     grow = 0.0
 
     def shape(self, plate: Plate) -> Part:
-        return self._placed(knob_solid(plate.thickness, self.grow))
+        return self._placed(knob_solid(plate.thickness, self.grow, self._down()))
+
+    def _frame(self) -> Plane:
+        # (across, along, w) -> the plate's (u, v, w).
+        sign = -1 if self.flip else 1
+        if self.along_u:
+            return Plane(origin=(self.seam, self.station, 0), x_dir=(sign, 0, 0), z_dir=(0, 0, 1))
+        return Plane(origin=(self.station, self.seam, 0), x_dir=(0, sign, 0), z_dir=(0, 0, 1))
+
+    def _along_sign(self) -> int:
+        """+1 where the knob's along axis runs toward higher plate v (or u), -1 where it runs the other way."""
+        along: Vector = self._frame().y_dir
+        return round(along.Y if self.along_u else along.X)
+
+    def _down(self) -> int:
+        """`down` in the knob's own (across, along)."""
+        return self.down * self._along_sign()
 
     def _placed(self, solid: Part) -> Part:
-        # (across, along, w) -> the plate's (u, v, w).
-        if self.along_u:
-            frame = Plane(origin=(self.seam, self.station, 0), x_dir=(1, 0, 0), z_dir=(0, 0, 1))
-        else:
-            frame = Plane(origin=(self.station, self.seam, 0), x_dir=(0, 1, 0), z_dir=(0, 0, 1))
-        return frame * solid
+        return self._frame() * solid
 
     def extent(self, plate: Plate) -> tuple[tuple[float, float, float, float] | None, tuple[float, float]]:
-        half = max(HEAD_RADIUS, NECK / 2) + self.grow
-        a0, a1 = self.seam - 1.0, self.seam + REACH + self.grow
-        b0, b1 = self.station - half, self.station + half
+        if self.down:
+            above, below = upright_extent(self.grow)
+            b0, b1 = sorted((self.station - self.down * above, self.station + self.down * below))
+        else:
+            half = max(HEAD_RADIUS, NECK / 2) + self.grow
+            b0, b1 = self.station - half, self.station + half
+        if self.flip:
+            a0, a1 = self.seam - REACH - self.grow, self.seam + 1.0
+        else:
+            a0, a1 = self.seam - 1.0, self.seam + REACH + self.grow
         region = (a0, b0, a1, b1) if self.along_u else (b0, a0, b1, a1)
         return region, (0.0, plate.thickness)
 
@@ -154,12 +243,9 @@ class PuzzleRootRelief(PuzzleKnob):
     additive = False
 
     def shape(self, plate: Plate) -> Part:
-        ears = _ears(root_ear_centres(), plate.thickness)
-        if self.along_u:
-            frame = Plane(origin=(self.seam, self.station, 0), x_dir=(1, 0, 0), z_dir=(0, 0, 1))
-        else:
-            frame = Plane(origin=(self.station, self.seam, 0), x_dir=(0, 1, 0), z_dir=(0, 0, 1))
-        return frame * ears
+        if self.down:
+            raise ValueError("An upright knob needs no root reliefs (puzzle module docstring)")
+        return self._placed(_ears(root_ear_centres(), plate.thickness))
 
 
 @dataclass
@@ -172,7 +258,7 @@ class PuzzleSocket(PuzzleKnob):
     def grown(self, plate: Plate, by: float) -> Part:
         # OCCT's offset gives a null shape on the socket's shoulder and flare: grow its outline instead, which
         # keeps the narrow lower part and the flare exactly.
-        return self._placed(knob_solid(plate.thickness, self.grow + by))
+        return self._placed(knob_solid(plate.thickness, self.grow + by, self._down()))
 
 
 def stations(span: float, start: float, end: float) -> list[float]:

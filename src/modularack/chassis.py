@@ -53,7 +53,7 @@ from .hooks import (
     spring_housing_depth,
 )
 from .joints import EDGE_JOINT_END_MARGIN, Hardware, LapFastening, edge_joint, edge_positions, lap_joint
-from .layout import DEFAULT_BED, PUZZLE_SPLICE, SPLICE, Bed, Panel, follow_seams
+from .layout import DEFAULT_BED, PUZZLE_SPLICE, SPLICE, Bed, Panel, SeamStyle, follow_seams
 from .plate import Boss, BossPocket, Edge, Feature, Frame, Plate, RectCut, Rib, Slot, ThroughHole, feature_extent
 from .power import PowerSupplyBay
 from .print_settings import SOLID
@@ -93,6 +93,8 @@ COVER_THICKNESS = FLOOR_THICKNESS
 """The cover sits between the full-height side walls, which screw into captive nuts in its edges."""
 COVER_RECESS = 1.0
 CORNER_RESERVE_MARGIN = 2.0
+CORNER_PRINT_DOWN = 1
+"""A one-piece corner prints with the chassis's top edge on the bed: +v, in the side walls' frames, points down."""
 RAIL_LIP = 10.0
 """Floor kept whole beyond a drawer rail's groove, so no seam cuts into the lip a lifted tab bears on."""
 MODULE_TAB_PITCH = 40.0
@@ -186,12 +188,12 @@ class RackChassis(Component):
     puzzle_seams: bool = True
     """Join oversize panels' segments with jigsaw knobs (`puzzle`) instead of screwed splice strips."""
     screwed_wall_seams: bool | None = None
-    """Keep screwed splice strips in the side walls' seams even with `puzzle_seams`. None decides:
-    - a 19 in 1U wall is low enough for only one knob, which carries the whole seam's bending (about 175 N)
-      and holds only x1.7-2.0 as printed at any knob size, so it stays screwed. Every other wall holds x3
-      or better (`puzzle_fea`), with the sockets' jaws stronger than the knobs;
-    - a one-piece corner prints standing upright, where the knob's outline lies in a vertical plane and the
-      undersides of its head and neck would be ceilings, so its walls stay screwed too."""
+    """Keep screwed splice strips in the side walls' seams even with `puzzle_seams`. None decides: a 19 in 1U
+    wall is low enough for only one knob, which carries the whole seam's bending (about 175 N) and holds only
+    x1.7-2.0 as printed at any knob size, so it stays screwed. Every other wall holds x3 or better
+    (`puzzle_fea`), with the sockets' jaws stronger than the knobs. A one-piece corner, printed standing
+    upright, puzzles its seam with teardrop knobs (`puzzle`), which hold x5.8 or better from 2U up, but a
+    1U wall's single one holds only x1.8 (10 in), so a 1U one-piece corner stays screwed."""
     toolless_sleds: bool = False
     """Drive sleds hold their drives on printed pins (`sled`) instead of four screws each."""
     toolless_cover: bool = False
@@ -223,7 +225,7 @@ class RackChassis(Component):
             self.toolless_cover = True
         self.splice = PUZZLE_SPLICE if self.puzzle_seams else SPLICE
         if self.screwed_wall_seams is None:
-            self.screwed_wall_seams = self.one_piece or (self.rack.name == RACK_19_INCH.name and self.units == 1)
+            self.screwed_wall_seams = self.units == 1 and (self.rack.name == RACK_19_INCH.name or self.one_piece)
         self.wall_splice = SPLICE if self.screwed_wall_seams else self.splice
         self.floor_width = self.rack.opening - 2 * SIDE_CLEARANCE
         self.wall_inset = toolless.WALL_INSET if self.toolless_box else 0.0
@@ -519,6 +521,7 @@ class RackChassis(Component):
         reserve = 0.0
         if self.one_piece:
             reserve = e + (spring_housing_depth() if self.ear_style is EarStyle.SNAP else 0.0) + CORNER_RESERVE_MARGIN
+        upright = CORNER_PRINT_DOWN if self.one_piece else 0
 
         def walls() -> tuple[Panel, Panel]:
             # Stagger wall seams against floor and cover seams so every seam is bridged by a continuous panel.
@@ -537,6 +540,7 @@ class RackChassis(Component):
                 reserve_start=reserve,
                 seams_from_start=True,
                 splice=self.wall_splice,
+                upright_start=upright,
             )
             right = Panel(
                 f"{self.name}_right_wall",
@@ -550,6 +554,7 @@ class RackChassis(Component):
                 reserve_end=reserve,
                 seams_from_start=True,
                 splice=self.wall_splice,
+                upright_end=upright,
             )
             return left, right
 
@@ -1437,6 +1442,8 @@ class RackChassis(Component):
             raise ValueError(f"{wall.name} is split in height, so its ear can't print as one piece with it")
         segment = segments[0]
         up = segment.frame.direction_to_local(Vector(0, 0, -1))
+        if wall.splice.style is SeamStyle.PUZZLE and len(columns) > 1 and round(-up.Y) != CORNER_PRINT_DOWN:
+            raise ValueError(f"{wall.name}: its corner's teardrop knobs point the wrong way to print upright")
         segment.set_print_up(up)
         segment.merge(ear)
         segment.print_settings = SOLID

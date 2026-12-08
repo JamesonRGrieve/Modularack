@@ -235,6 +235,11 @@ class Panel(Component):
     """The same for the last segment (at u = length)."""
     seams_from_start: bool = False
     """The panel bends most at u = 0 (a side wall at its ear): seams go as far back as the bed allows."""
+    upright_start: int = 0
+    """The first column of segments (at u = 0) prints standing up, +v (+1) or -v (-1) to the bed (a one-piece
+    corner): its seam's knobs are teardrops (`puzzle`). 0: it prints flat."""
+    upright_end: int = 0
+    """The same for the last column (at u = length): that seam's teardrop knobs stand on the last segment."""
 
     def __post_init__(self) -> None:
         Component.__init__(self, self.name)
@@ -261,13 +266,16 @@ class Panel(Component):
             keepouts_u,
             s.zone,
             from_start=self.seams_from_start,
-            last_extra=reach,
-            zone_before=s.zone_before,
+            # A flipped seam's knobs stand on the last segment.
+            last_extra=0.0 if self.upright_end else reach,
+            zone_before=self.band_before,
         )
         self.seams_u = [seam - start for seam in planned]
         self.seams_v = plan_seams(
             self.width, best[1] - reach, self.keepouts_v, s.zone, last_extra=reach, zone_before=s.zone_before
         )
+        if (self.upright_start or self.upright_end) and self.seams_v:
+            raise ValueError(f"{self.name}: a segment split in height can't print upright")
         self.u_bounds = [0.0, *self.seams_u, self.length]
         self.v_bounds = [0.0, *self.seams_v, self.width]
         self.segments: dict[tuple[int, int], Plate] = {}
@@ -295,10 +303,16 @@ class Panel(Component):
                 return plate, lu, lv
         return None
 
+    @property
+    def band_before(self) -> float:
+        """How far a u seam's band reaches in front of it: `SpliceSpec.zone_before`, or the whole `zone` where
+        a flipped seam (`upright_end`) cuts its sockets there."""
+        return self.splice.zone if self.upright_end else self.splice.zone_before
+
     def in_splice_zone(self, u: float, v: float, clearance: float) -> bool:
         """Whether (u, v) comes within `clearance` of a seam's band: `zone` behind the seam, in its high
-        segment, and `zone_before` in front of it, in its low one, as `plan_seams` keeps it."""
-        behind, before = self.splice.zone + clearance, self.splice.zone_before + clearance
+        segment, and `band_before` in front of it, in its low one, as `plan_seams` keeps it."""
+        behind, before = self.splice.zone + clearance, self.band_before + clearance
 
         def near(x: float, seams: list[float]) -> bool:
             return any(seam - before < x < seam + behind for seam in seams)
@@ -391,7 +405,16 @@ class Panel(Component):
             seam = low.width
         start = s.zone if crossing_before else puzzle.END_MARGIN
         end = s.zone if crossing_after else puzzle.END_MARGIN
+        first = along_u and i == 0 and self.upright_start
+        last = along_u and i == len(self.seams_u) - 1 and self.upright_end
+        if first and last:
+            raise ValueError(f"{self.name}: both segments of its only seam print upright")
         for station in puzzle.stations(span, start, end):
-            low.add(puzzle.PuzzleKnob(seam, along_u, station))
-            low.add(puzzle.PuzzleRootRelief(seam, along_u, station))
-            high.add(puzzle.PuzzleSocket(0.0, along_u, station))
+            if last:
+                high.add(puzzle.PuzzleKnob(0.0, along_u, station, flip=True, down=self.upright_end))
+                low.add(puzzle.PuzzleSocket(seam, along_u, station, flip=True, down=self.upright_end))
+                continue
+            low.add(puzzle.PuzzleKnob(seam, along_u, station, down=self.upright_start if first else 0))
+            if not first:
+                low.add(puzzle.PuzzleRootRelief(seam, along_u, station))
+            high.add(puzzle.PuzzleSocket(0.0, along_u, station, down=self.upright_start if first else 0))

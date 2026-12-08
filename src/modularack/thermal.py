@@ -105,7 +105,8 @@ class Row:
     wall: float
     strut: float | None
     joints: float | None
-    """The weakest tool-less joint (dovetail tabs and lips, drawer rails), if the design has any."""
+    """The weakest joint the joint FEA checks, if the design has any: tool-less dovetail tabs and lips, drawer
+    rails, and the side walls' puzzle seam (`puzzle_fea`)."""
 
     @property
     def worst(self) -> float:
@@ -137,12 +138,19 @@ def basis(name: str, chassis: RackChassis, joints: bool = True) -> Basis:
         strut = knee_brace_strut(name, chassis)
         stress, margin = strut.stress, strut.buckling_load / strut.axial_force
     found: list[tuple[float, float, bool]] = []
-    if joints and chassis.toolless_box:
-        from .joint_fea import REFERENCE_LOAD, analyse_dovetails, analyse_rails
+    if joints:
+        from .joint_fea import REFERENCE_LOAD, JointResult, analyse_dovetails, analyse_rails
+        from .layout import SeamStyle
+        from .puzzle_fea import analyse_seam
 
-        results = analyse_dovetails(name, chassis)
-        if chassis.toolless_modules:
+        results: list[JointResult] = []
+        if chassis.toolless_box:
+            results += analyse_dovetails(name, chassis)
+        if chassis.toolless_box and chassis.toolless_modules:
             results += analyse_rails(name, chassis)[0]
+        side = chassis.left_wall
+        if side.splice.style is SeamStyle.PUZZLE and side.seams_u:
+            results += analyse_seam(name, chassis)
         for r in results:
             scale = r.demand_n / REFERENCE_LOAD
             worst = max(r.result.across_layer_tension, r.result.interlayer_shear, r.result.interlayer_combined)

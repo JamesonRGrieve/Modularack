@@ -171,9 +171,14 @@ them, so the structure is arranged so the real loads run along the layers:
   (Galway/ATU, *Results in Engineering* 2026). As printed (4 perimeters, the infill ignored), the
   sockets' jaws hold x2.5 (19 in 1U) to x20 (10 in 2U), so the knob governs. A 19 in 1U wall is low
   enough for only one knob, which carries the whole seam's bending and holds only x1.7-2.0 as printed at
-  any knob size, so its walls keep the flush splice (`screwed_wall_seams`). So do a one-piece corner's
-  walls: printed standing upright, the knob's outline would leave the undersides of its head and neck as
-  ceilings. Where the floor and the cover come out with different numbers of segments, the cover lays its
+  any knob size, so its walls keep the flush splice (`screwed_wall_seams`). A one-piece corner's wall
+  segment prints standing upright, where a round knob's head and neck would overhang, so that seam's knobs
+  are teardrops. The head comes to a 45 degree point below, and the neck's lower edge rises at 45 degrees to
+  meet it. The socket's lower jaw becomes a square tooth that holds the head's lower flank, as a dovetail's
+  would. The right wall's corner is its last segment, so the knobs move onto it, because a socket can't print
+  standing up. The teardrop knob is x5.8 (19 in 2U) to x16 (10 in 4U), solid model
+  (`python -m modularack.puzzle_fea --one-piece`). A 1U wall's single knob holds only x1.8, so 1U one-piece
+  corners keep the flush splice too. Where the floor and the cover come out with different numbers of segments, the cover lays its
   seams over the floor's (or the floor over the cover's) so the walls still stagger theirs. The band kept
   clear around a seam is lopsided: 13.15 mm behind it, where the socket is cut, but only 2.9 mm in front,
   where the knob leaves just its root reliefs, so ribs and features may run up to the knob's edge.
@@ -224,6 +229,27 @@ fewest plates of that bed, and `report.txt` gives the print count.
 **Front finish.** Fronts print face down, so print them on a textured PEI sheet for a matte face. Vent
 panels carry a honeycomb grille by default (`Vent(pattern=GrillePattern.VORONOI)` for Voronoi cells,
 `SLOTS` for the old slots); both open more area than the slots did.
+
+**Print settings.** `bom.txt` names the profile each part was checked at (`print_settings.py`; see
+[As printed](#as-printed) for why):
+
+- **Every part:** 0.4 mm nozzle, 0.2 mm layers, 0.45 mm lines, and your printer's stock quality profile with
+  **4 perimeters**. Stock 2 perimeters leave the side walls thin (the 19 in 1U's falls from x3.3 to x2.5).
+  Infill can stay at the stock 15 % gyroid: the checks ignore it.
+- **Rack ears, one-piece corners and creep bars: 100 % infill.** No sparse setting tried brings an ear to x2.
+- **Leave the STLs as they are.** Each one is already in its print orientation, and that orientation is part of
+  its strength check, because it sets which way the layers run (the table under
+  [How it's built](#how-its-built)).
+- **Supports off.** Every part is checked to print without them. Supports would fill the sockets, grooves
+  and latch reliefs the joints need.
+- **Keep elephant-foot compensation on** at the stock profile's value. Sockets, dovetail windows and rail
+  grooves are cut through the face on the bed, where first-layer squish closes their 0.15 mm clearance.
+- **Brim the tall upright parts** (square-hole ears, one-piece corners, the upright creep bar). They stand on a
+  narrow edge.
+- **Material:** choose for the warmest ambient the rack will see (see
+  [Materials and temperature](#materials-and-temperature) and [Sustained load](#sustained-load)). PLA belongs
+  only in a cool room. PETG, ABS, ASA or PC suit a warm closet.
+- **Print the coupons before a full set** ([Before you print a full set](#before-you-print-a-full-set)).
 
 For each design, `build/<design>/` gets `stl/` (every part already in print orientation),
 a STEP assembly, `assembled.png` and `exploded.png` (lit six-view sheets drawn by three.js in headless

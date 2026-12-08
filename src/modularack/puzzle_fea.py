@@ -13,6 +13,9 @@ solve is linear, so capacities scale):
   socket's jaws bear on the back of the knob's head, where it widens past the neck.
 - **jaws**: a slice of the high segment around that knob's socket, held at its far cut, with the head
   bearing on the jaws the other way.
+
+A one-piece corner's first wall segment prints upright, so its seam's knobs are teardrops (`puzzle`): the
+socket holds the head on its round back above and on its 45 degree flank below.
 """
 
 from __future__ import annotations
@@ -26,7 +29,7 @@ from pathlib import Path
 from build123d import Box, Part, Pos, export_step
 
 from . import puzzle
-from .chassis import RackChassis
+from .chassis import EarStyle, RackChassis
 from .fea import GRAVITY, EarProblem, _layer_axis, _mesh, _summarise, chassis_mass, solve_calculix
 from .joint_fea import JOINT_MESH_SIZE, JOINT_PEAK_VOLUME, ON_SURFACE, REFERENCE_LOAD, JointResult
 from .layout import SeamStyle
@@ -49,6 +52,8 @@ class KnobDemand:
     station: float
     low: Plate
     high: Plate
+    down: int = 0
+    """The knobs' `PuzzleKnob.down`: teardrops on an upright segment."""
 
     @property
     def resultant_n(self) -> float:
@@ -71,7 +76,8 @@ def wall_demand(chassis: RackChassis) -> KnobDemand:
     moment = load * reach**2 / (2 * depth)
     shear = load * reach / depth
     low, high = wall.segments[(0, 0)], wall.segments[(1, 0)]
-    stations = sorted(f.station for f in low.features if type(f) is puzzle.PuzzleKnob and f.along_u)
+    knobs = [f for f in low.features if type(f) is puzzle.PuzzleKnob and f.along_u]
+    stations = sorted(f.station for f in knobs)
     height = low.width
     worst = (0.0, stations[0])
     for levers in (list(stations), [height - s for s in stations]):
@@ -80,7 +86,7 @@ def wall_demand(chassis: RackChassis) -> KnobDemand:
             tension = moment * arm / total
             if tension > worst[0]:
                 worst = (tension, station)
-    return KnobDemand(worst[0], shear / len(stations), worst[1], low, high)
+    return KnobDemand(worst[0], shear / len(stations), worst[1], low, high, knobs[0].down)
 
 
 def _direction(need: KnobDemand, sign: float) -> tuple[float, float, float]:
@@ -88,17 +94,24 @@ def _direction(need: KnobDemand, sign: float) -> tuple[float, float, float]:
     return (sign * REFERENCE_LOAD * need.tension_n / r, sign * REFERENCE_LOAD * need.shear_n / r, 0.0)
 
 
-def _head_back(node: tuple[float, float, float], across: float, along: float, grow: float) -> bool:
-    """On the head's full-width cylinder, on its back (toward the knob's own segment), past the neck."""
+def _head_back(node: tuple[float, float, float], across: float, along: float, grow: float, down: int = 0) -> bool:
+    """On the head's full-width faces that the socket holds against a pull: its round back (toward the knob's
+    own segment), past the neck; on an upright knob, above the neck only, and the 45 degree flank below."""
     _, _, w = node
+    if w < puzzle.SHOULDER_HEIGHT + puzzle.FLARE_HEIGHT - ON_SURFACE:
+        return False
     a, b = across - puzzle.HEAD_OFFSET, along
     radius = puzzle.HEAD_RADIUS + grow
-    return (
-        w >= puzzle.SHOULDER_HEIGHT + puzzle.FLARE_HEIGHT - ON_SURFACE
-        and abs(math.hypot(a, b) - radius) < ON_SURFACE
-        and a < 0
-        and abs(b) > puzzle.NECK / 2 + grow
-    )
+    back = abs(math.hypot(a, b) - radius) < ON_SURFACE and a < 0
+    if not down:
+        return back and abs(b) > puzzle.NECK / 2 + grow
+    below = b * down
+    if back and below < -(puzzle.NECK / 2 + grow):
+        return True
+    # The flank: below - a = radius * sqrt 2 (a from the head's centre), from the notch's apex to the tip.
+    flank = abs(below - a - radius * math.sqrt(2)) / math.sqrt(2) < ON_SURFACE
+    apex = puzzle.NECK / 2 + grow * math.sqrt(2)
+    return flank and apex - ON_SURFACE <= below <= radius * math.sqrt(2) + ON_SURFACE
 
 
 def knob_problem(need: KnobDemand, work: Path) -> EarProblem:
@@ -110,7 +123,7 @@ def knob_problem(need: KnobDemand, work: Path) -> EarProblem:
         work / "part.step",
     )
     nodes, elements, _ = _mesh(work / "part.step", work, JOINT_MESH_SIZE)
-    bearing = [n for n, (u, v, w) in nodes.items() if _head_back((u, v, w), u - seam, v - station, 0.0)]
+    bearing = [n for n, (u, v, w) in nodes.items() if _head_back((u, v, w), u - seam, v - station, 0.0, need.down)]
     fixed = [n for n, (u, _, _) in nodes.items() if u <= seam - SLICE + ON_SURFACE]
     if not bearing:
         raise ValueError("No nodes on the knob's head")
@@ -134,7 +147,7 @@ def jaw_problem(need: KnobDemand, work: Path) -> EarProblem:
     export_step(plate.body() & _box(-1, station - half, -1, SLICE, station + half, t + 1), work / "part.step")
     nodes, elements, _ = _mesh(work / "part.step", work, JOINT_MESH_SIZE)
     grow = puzzle.CLEARANCE
-    bearing = [n for n, (u, v, w) in nodes.items() if _head_back((u, v, w), u, v - station, grow)]
+    bearing = [n for n, (u, v, w) in nodes.items() if _head_back((u, v, w), u, v - station, grow, need.down)]
     fixed = [n for n, (u, _, _) in nodes.items() if u >= SLICE - ON_SURFACE]
     if not bearing:
         raise ValueError("No nodes on the socket's jaws")
@@ -164,22 +177,24 @@ def analyse_seam(name: str, chassis: RackChassis) -> list[JointResult]:
 
 
 def main() -> None:
-    from functools import partial
-
     from .reference import chassis_10_inch, chassis_19_inch
 
     parser = argparse.ArgumentParser(description="FEA of the puzzle seam's knobs in the side walls")
     parser.add_argument("units", nargs="*", type=int, default=[1, 2, 3, 4])
+    parser.add_argument("--one-piece", action="store_true", help="one-piece corners: upright teardrop knobs")
     args = parser.parse_args()
     header = f"{'design':34} {'joint':6} {'T N':>7} {'V N':>6} {'MPa@100N':>9} {'across':>7}"
     print(f"{header} {'capacity N':>11} {'factor':>7}")
     for label, build in (("chassis_10in", chassis_10_inch), ("chassis_19in", chassis_19_inch)):
         for units in args.units:
-            design = f"{label}_{units}U_puzzle"
-            chassis = partial(build, units, toolless_box=True, puzzle_seams=True)()
-            assert isinstance(chassis, RackChassis)
+            design = f"{label}_{units}U_puzzle" + ("_1p" if args.one_piece else "")
+            ears = EarStyle.HOOK if args.one_piece else EarStyle.SCREW
+            chassis = build(units, ear_style=ears, one_piece=args.one_piece, toolless_box=True)
             if chassis.screwed_wall_seams:
                 print(f"{design:34} side walls keep screwed splices (RackChassis.screwed_wall_seams)")
+                continue
+            if not chassis.left_wall.seams_u:
+                print(f"{design:34} side walls print whole")
                 continue
             need = wall_demand(chassis)
             for r in analyse_seam(design, chassis):

@@ -3,7 +3,7 @@
 rests on its ledges and holds across the seam."""
 
 import pytest
-from build123d import Location, Part, Vector
+from build123d import Axis, Location, Part, Vector
 
 from modularack import puzzle
 from modularack.chassis import SEAM_STAGGER
@@ -84,12 +84,60 @@ def test_a_puzzled_19_inch_2u_puzzles_its_side_walls_too() -> None:
     assert chassis.left_wall.splice.style is SeamStyle.PUZZLE
 
 
-def test_a_puzzled_one_piece_corner_keeps_screwed_wall_seams_and_prints_without_support() -> None:
+def test_a_puzzled_one_piece_corner_puzzles_its_walls_with_teardrop_knobs_and_prints_without_support() -> None:
     chassis = chassis_19_inch(2, one_piece=True, puzzle_seams=True)
-    assert chassis.screwed_wall_seams
+    assert not chassis.screwed_wall_seams
+    left, right = chassis.left_wall, chassis.right_wall
+    assert left.splice.style is right.splice.style is SeamStyle.PUZZLE
+    # Each corner segment carries its seam's knobs, as teardrops: the left wall's at its low end, the right
+    # wall's (whose corner is its last segment) flipped onto its high one.
+    corner = left.segments[(0, 0)]
+    assert all(f.down == 1 and not f.flip for f in corner.features if type(f) is puzzle.PuzzleKnob)
+    assert not any(isinstance(f, puzzle.PuzzleRootRelief) for f in corner.features)
+    corner = right.segments[(len(right.seams_u), 0)]
+    assert any(type(f) is puzzle.PuzzleKnob and f.flip and f.down == 1 for f in corner.features)
+    assert not any(isinstance(f, puzzle.PuzzleSocket) for f in corner.features)
     walls = {n: p for n, p in chassis.printable_parts().items() if "_left_wall" in n or "_right_wall" in n}
     assert walls
     assert [n for n, p in walls.items() if overhangs(p)] == []
+
+
+@pytest.mark.parametrize("down", [1, -1])
+def test_an_upright_knob_prints_standing_on_its_edge_where_a_round_one_cant(down: int) -> None:
+    # Turn the knob's along axis so that `down` points to the bed.
+    def standing(solid: Part) -> Part:
+        return solid.rotate(Axis.X, -90 * down)
+
+    assert overhangs(standing(puzzle.knob_solid(9.0)))
+    assert not overhangs(standing(puzzle.knob_solid(9.0, down=down)))
+
+
+def test_an_upright_knobs_socket_takes_it_with_clearance_all_round() -> None:
+    knob = puzzle.knob_solid(9.0, down=1)
+    socket = puzzle.knob_solid(9.0, puzzle.CLEARANCE, down=1)
+    assert _overlap(knob, socket) == pytest.approx(knob.volume, rel=1e-6)
+    above, below = puzzle.upright_extent(0.0)
+    box = knob.bounding_box()
+    assert abs(box.min.Y + above) < 1e-6
+    assert below <= box.max.Y
+
+
+@pytest.mark.parametrize("at_start", [True, False])
+def test_upright_knobs_seat_clean_lift_out_and_hold_across_the_seam(at_start: bool) -> None:
+    start, end = int(at_start), int(not at_start)
+    panel = Panel("upright", 450, 81, 9, FRAME, Bed(), splice=PUZZLE_SPLICE, upright_start=start, upright_end=end)
+    i = 0 if at_start else len(panel.seams_u) - 1
+    low, high = panel.segments[(i, 0)], panel.segments[(i + 1, 0)]
+    # A flipped seam's knobs stand on its high segment.
+    knobs, sockets = (low, high) if at_start else (high, low)
+    assert any(type(f) is puzzle.PuzzleKnob for f in knobs.features)
+    assert all(f.down == 1 and f.flip is not at_start for f in knobs.features if type(f) is puzzle.PuzzleKnob)
+    assert any(isinstance(f, puzzle.PuzzleSocket) for f in sockets.features)
+    fixed = _placed(sockets)
+    assert _overlap(_placed(knobs), fixed) < 1e-3
+    assert _overlap(_placed(knobs, Vector(0, 0, 0.5)), fixed) < 1e-3
+    assert _overlap(_placed(knobs, Vector(0, 0, -0.3)), fixed) > 0.1
+    assert _overlap(_placed(knobs, Vector(-0.3 if at_start else 0.3, 0, 0)), fixed) > 0.1
 
 
 def test_follow_seams_leaves_room_for_seams_only_at_the_given_ones() -> None:
