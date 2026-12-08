@@ -16,8 +16,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .cassette import FACE_THICKNESS, REAR_GAP, SIDE_THICKNESS, VENT_MARGIN, Blank, Cassette, CassetteSlot, ModuleKind
-from .joints import Hardware, edge_joint
-from .plate import Edge, Plate, RectCut, ThroughHole
+from .joints import Hardware
+from .plate import Plate, RectCut, ThroughHole
 from .standards import ATX_PSU, PowerSupplySpec
 
 PSU_SIDE_CLEARANCE = 1.0
@@ -77,8 +77,7 @@ class PowerSupplyBay(ModuleKind):
             )
         face = cassette.add_face(f"{cassette.name}_face")
         self._cut_face(face, s.z_bottom - s.face_bottom)
-        hardware = edge_joint(face, cassette.left, Edge.U0)
-        hardware.items += edge_joint(face, cassette.right, Edge.U1).items
+        hardware = cassette.join(face, front=True)
         hardware.items += [PSU_SCREW] * len(self.spec.holes)
         return hardware
 

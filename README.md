@@ -117,7 +117,14 @@ drive dimensions, the SFF-8323 / SFF-8223 drive connector position, and fan scre
   keeps its ears on the hole pattern; `Sacrifice.HOLE` raises the server about one square hole instead.
   `shelf=True` hangs cross-beams and deck plates on the ledges.
 - **Printed rack** (`PrintedRack`): posts with the EIA-310 hole pattern and captive M6 nuts,
-  side panels, base and top. Two-post or four-post. Chassis also fit any bought EIA-310 rack;
+  side panels, base and top. Two-post or four-post. Panels bigger than the bed join their segments with
+  jigsaw knobs, as a chassis does (`puzzle_seams=False` for screwed splice strips). Each post stands in the
+  base, and carries the top, on a sliding dovetail, the tool-less box's wall-to-floor joint, instead of
+  screws (`dovetail_posts=False` for screws). The base and top reach 3 mm past the posts' faces to keep a lip
+  over each groove. Drop each post's foot into its window and slide it 12.5 mm toward the rack's left (+y)
+  until it locks, then lower the top over all four and slide it 12.5 mm the other way (-y). The side
+  panels, still screwed to the posts, base and top, keep everything from sliding back. Chassis also fit
+  any bought EIA-310 rack;
   their ear holes are slotted for the variation between brands (10 in racks have no formal
   standard).
 
@@ -185,6 +192,14 @@ them, so the structure is arranged so the real loads run along the layers:
 - *Flush splice* (`puzzle_seams=False`, and the walls named above): a strip set into matching rebates on
   the inner faces of both pieces, screwed down into inserts. Both faces stay flush, so modules slide
   over seams and the outside of the chassis stays flat.
+- *Cantilever snap* (the default for a module's face plate, `snap_modules=False` for edge screws): two
+  slots cut from a side plate's end free a tapered arm in the plate's own plane, so it bends along its layers
+  (0.86 % strain at most as it rides in). A tongue on its end reaches into a blind pocket in the face plate's
+  back, so the front stays whole, and the tooth under it drops into a notch in the pocket's wall. The notch's
+  ceiling is a 1.45 mm strip, so it bridges as the face prints front down. The snaps keep 13 mm clear of the
+  side plate's top and bottom edges, where the floor, shelf and cover screw in, which leaves no room in a 1U
+  module (side plates about 28 mm tall): 1U faces keep their edge screws. To take a module apart, lift
+  each arm's end through its slot. Rear stops stay screwed.
 - Neighbouring modules are bolted together side by side (screw and captive nut), and the
   outer modules to the chassis walls.
 - *Interrupted dovetail* (the tool-less box): short tabs whose 45 degree flank rises from a 1 mm flat

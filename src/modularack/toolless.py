@@ -67,12 +67,16 @@ def _box(u0: float, v0: float, w0: float, u1: float, v1: float, w1: float) -> Pa
 class FloorSocket(Feature):
     """In the floor's top face, for one wall tab: the dovetail groove (u `lock`) and the window it drops
     through (u `window`). `edge_v` is the wall's outer face in the floor's v; `sign` points from there
-    into the wall (the direction the tab's profile measures its height in)."""
+    into the wall (the direction the tab's profile measures its height in).
+
+    `along_v`: the groove runs along the plate's v instead, `lock` and `window` are v ranges and `edge_v` is
+    the tab's face in the plate's u (a rack post's foot in the printed rack's base)."""
 
     lock: tuple[float, float]
     window: tuple[float, float]
     edge_v: float
     sign: float
+    along_v: bool = False
     additive = False
 
     def _floor(self, plate: Plate, points: list[tuple[float, float]]) -> list[tuple[float, float]]:
@@ -80,6 +84,11 @@ class FloorSocket(Feature):
         return [(self.edge_v + self.sign * z, plate.thickness - p) for p, z in points]
 
     def shape(self, plate: Plate) -> Part:
+        part = self._along_u(plate)
+        # Built along u, then u and v swapped: a mirror in the plane u = v.
+        return part.mirror(Plane(origin=(0, 0, 0), z_dir=(1, -1, 0))) if self.along_v else part
+
+    def _along_u(self, plate: Plate) -> Part:
         c, u, reach = lid.CLEARANCE, lid.TAB_UNDERCUT, lid.TAB_REACH + lid.CLEARANCE
         drop = c * math.sqrt(2)
         groove = [
@@ -101,7 +110,8 @@ class FloorSocket(Feature):
         v0, v1 = sorted((self.edge_v - self.sign * c, self.edge_v + self.sign * (lid.TAB_TOP + c)))
         u0, u1 = min(*self.lock, *self.window), max(*self.lock, *self.window)
         t = plate.thickness
-        return (u0, v0, u1, v1), (t - lid.TAB_REACH - c, t + 1)
+        region = (v0, u0, v1, u1) if self.along_v else (u0, v0, u1, v1)
+        return region, (t - lid.TAB_REACH - c, t + 1)
 
 
 @dataclass

@@ -45,6 +45,11 @@ CLEARANCE = 0.25
 SLIDE = TAB_LENGTH + 2 * CLEARANCE
 """How far the cover slides forward from its drop position to lock."""
 STATION_PITCH = 60.0
+"""Between a cover's tabs (the cover's 200 N lift spreads over them)."""
+FLOOR_STATION_PITCH = 30.0
+"""Between a side wall's tabs on the floor, each slide window and groove (25 mm) clear of the next. The floor's
+lip over a tab, bent across the floor's layers, is the tool-less box's weakest joint (x3.9 at 60 mm in a 19 in
+4U); halving the pitch halves each tab's share of the chassis, which a sustained load needs (`creep`)."""
 STATION_MARGIN = 8.0
 LATCH_ARM = 45.0
 """The arm's free length, from its root to the cover's rear edge."""

@@ -196,6 +196,9 @@ class RackChassis(Component):
     1U wall's single one holds only x1.8 (10 in), so a 1U one-piece corner stays screwed."""
     toolless_sleds: bool = False
     """Drive sleds hold their drives on printed pins (`sled`) instead of four screws each."""
+    snap_modules: bool = True
+    """Front modules' side plates hold their face plates on cantilever snaps (`snap`) instead of screws into edge
+    inserts."""
     toolless_cover: bool = False
     """A tool-less cover (`lid`): dovetail tabs in the side walls and a spring latch, instead of screws.
     It prints inner face down and isn't screwed to the rear wall or the top row of modules."""
@@ -415,7 +418,7 @@ class RackChassis(Component):
             kind = placement.kind
             if self.toolless_sleds and isinstance(kind, DriveBay):
                 kind = replace(kind, pinned=True)
-            cassette = Cassette(name, kind, self._slot(placement))
+            cassette = Cassette(name, kind, self._slot(placement), self.snap_modules)
             if placement.row + placement.kind.rows < self.units:
                 cassette.add_shelf(self.shelf_thickness)
             cassettes[(placement.row, placement.column)] = cassette
@@ -643,7 +646,7 @@ class RackChassis(Component):
         while x0 <= last:
             if self._wall_station(wall, x0, edge_v, sign):
                 placed += 1
-                x0 += lid.STATION_PITCH
+                x0 += lid.FLOOR_STATION_PITCH
             else:
                 x0 += 1.0
         if placed < 2:

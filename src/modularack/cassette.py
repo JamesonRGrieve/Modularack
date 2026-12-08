@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 from build123d import Part, Pos, Vector
 
+from . import snap
 from .component import Component
 from .grille import Grille, GrillePattern
 from .joints import Hardware, edge_joint
@@ -107,8 +108,11 @@ class ModuleKind(ABC):
 
 
 class Cassette(Component):
-    def __init__(self, name: str, kind: ModuleKind, slot: CassetteSlot) -> None:
+    def __init__(self, name: str, kind: ModuleKind, slot: CassetteSlot, snap_joints: bool = True) -> None:
+        """`snap_joints`: the side plates hold the face plate on cantilever snaps (`snap`) instead of screws into
+        edge inserts."""
         super().__init__(name)
+        self.snap_joints = snap_joints
         if slot.width < kind.min_width() - 1e-6:
             raise ValueError(f"{name}: {slot.width:.1f} mm slot is narrower than the {kind.min_width():.1f} it needs")
         if not kind.fits(slot):
@@ -138,6 +142,21 @@ class Cassette(Component):
         self.add_child(self.right)
         self.shelf: Plate | None = None
         self.hardware = kind.build(self).items
+
+    def join(self, plate: Plate, front: bool) -> Hardware:
+        """Hold `plate` (the face plate if `front`, else the rear stop) to both side plates' ends: a face plate on
+        cantilever snaps (`snap`) if `snap_joints` and the side plates have room (not in 1U), otherwise, and always a
+        rear stop, with edge screws."""
+        ends = ((self.left, 0.0), (self.right, self.right.length))
+        snaps = front and self.snap_joints and all(snap.fits(side, end, plate) for side, end in ends)
+        if not snaps:
+            hardware = edge_joint(plate, self.left, Edge.U0 if front else Edge.U1)
+            hardware.items += edge_joint(plate, self.right, Edge.U1 if front else Edge.U0).items
+            return hardware
+        for side, end in ends:
+            # Two snaps a side where the side plate is tall enough to keep them apart.
+            snap.snap(side, end, plate, 2 if side.width >= 2 * (snap.EDGE_KEEP + snap.SPAN) + 4.0 else 1)
+        return Hardware([])
 
     def solids(self) -> dict[str, Part]:
         return {}
@@ -218,9 +237,7 @@ class Blank(ModuleKind):
         face = cassette.add_face(f"{cassette.name}_face")
         self.decorate(face)
         self.add_label(face)
-        hardware = edge_joint(face, cassette.left, Edge.U0)
-        hardware.items += edge_joint(face, cassette.right, Edge.U1).items
-        return hardware
+        return cassette.join(face, front=True)
 
 
 @dataclass
@@ -350,8 +367,7 @@ class DriveBay(ModuleKind):
         else:
             self._backplane(stop, s, geometry, sled_origins, self.pass_through)
         cassette.add_child(stop)
-        hardware = edge_joint(stop, cassette.left, Edge.U1)
-        hardware.items += edge_joint(stop, cassette.right, Edge.U0).items
+        hardware = cassette.join(stop, front=False)
         if not self.pinned:
             hardware.items += [f"{self.drive.screw}"] * (4 * sleds)
         return hardware
