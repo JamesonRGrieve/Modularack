@@ -82,7 +82,7 @@ from .standards import (
     panel_height,
 )
 from .web import PLATE_THICKNESS as WEB_PLATE_THICKNESS
-from .web import PostChannel, WebClamp, clamp_pocket
+from .web import PostChannel, WebClamp, clamp_pocket, tongue_span
 
 MIN_UNITS = 1
 MAX_UNITS = 4
@@ -531,6 +531,11 @@ class RackChassis(Component):
             box_seams = self.floor.seams_u + self.cover.seams_u
             left_keep = [(s - SEAM_STAGGER, s + SEAM_STAGGER) for s in box_seams]
             right_keep = [(d - e - s - SEAM_STAGGER, d - e - s + SEAM_STAGGER) for s in box_seams]
+            if self.web_clamp is not None:
+                # The clamp's pocket must lie in one segment: no seam's band (a knob's reach) over its tongue.
+                a, b = tongue_span(self.web_clamp, EAR_THICKNESS)
+                left_keep.append((a - e, b - e))
+                right_keep.append((d - b, d - a))
             left = Panel(
                 f"{self.name}_left_wall",
                 d - e,

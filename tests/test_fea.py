@@ -79,3 +79,14 @@ def test_softer_layers_do_not_raise_the_stress_between_them() -> None:
     soft = analyse_ear("chassis_19in_1U", chassis_19_inch(1), layer_modulus_ratio=0.6)
     assert soft.interlayer_factor >= isotropic.interlayer_factor * 0.98
     assert soft.interlayer_factor >= SAFETY_FACTOR
+
+
+def test_a_graded_corner_mesh_is_fine_only_in_its_zones() -> None:
+    from modularack.fea import graded_geo
+
+    geo = graded_geo("part.step", [(-50.0, 49.0), (80.0, 100.0)], 1.5, 4.0)
+    assert 'Merge "part.step";' in geo
+    assert geo.count("= Box;") == 2 and "Field[3].FieldsList = {1, 2};" in geo
+    assert "Field[1].ZMin = -50.0; Field[1].ZMax = 49.0;" in geo and "Field[2].VIn = 1.5;" in geo
+    # gmsh's own boundary sizing stays on: turning it off overstated the 1U snap corner by 3 %.
+    assert "MeshSizeExtendFromBoundary" not in geo

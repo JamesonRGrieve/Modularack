@@ -6,6 +6,7 @@ import pytest
 from modularack.chassis import EarStyle, RackChassis
 from modularack.checks import check
 from modularack.fea import GRAVITY, SAFETY_FACTOR, chassis_mass
+from modularack.matrix import configurations
 from modularack.printability import overhangs
 from modularack.rear import OVERLAP, PIN_PITCH_FRONT, PIN_PITCH_REAR, RearLayout
 from modularack.standards import RACK_19_INCH
@@ -56,6 +57,14 @@ def test_a_web_clamped_chassis_prints_and_assembles() -> None:
     clamp = chassis.printable_parts()[f"{chassis.name}_left_web_clamp"]
     assert clamp.is_valid and len(clamp.solids()) == 1
     assert not overhangs(clamp)
+
+
+def test_no_wall_seam_lands_on_a_web_clamps_tongue() -> None:
+    # zr-retry-10in (2026-12-10): a 10 in snap-ear corner put a right-wall seam at x 87.5, and the next
+    # segment's knob filled the front half of the tongue's pocket.
+    (config,) = [c for c in configurations() if c.name == "10in_2U_none_snap_1p_support-web_tl-none_psu-none"]
+    report = check(config.chassis())
+    assert report.clean, report
 
 
 @pytest.mark.parametrize("units", [1, 4])

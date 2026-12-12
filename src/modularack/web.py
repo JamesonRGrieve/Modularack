@@ -87,7 +87,7 @@ class WebClamp(Component):
     @property
     def rear_x(self) -> float:
         """The clamp plate's rear face: just behind the web's rear edge."""
-        return self.post_face_x + self.post.web_depth + CLEARANCE + JAW
+        return clamp_rear_x(self.post, self.post_face_x)
 
     @staticmethod
     def _y(a: float, b: float) -> tuple[float, float]:
@@ -135,6 +135,18 @@ class WebClamp(Component):
 
 def _box(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float) -> Part:
     return Pos((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2) * Box(x1 - x0, y1 - y0, z1 - z0)
+
+
+def clamp_rear_x(post: PostChannel, post_face_x: float) -> float:
+    """Rack x of a clamp plate's rear face: just behind the web's rear edge."""
+    return post_face_x + post.web_depth + CLEARANCE + JAW
+
+
+def tongue_span(post: PostChannel, post_face_x: float) -> tuple[float, float]:
+    """Rack x the clamp's tongue and its pocket take in the wall. A wall seam, and a jigsaw knob reaching
+    across one, must stay out of it, or the pocket is cut in one segment while the next one's knob fills it."""
+    rear = clamp_rear_x(post, post_face_x)
+    return rear - PLATE_THICKNESS - CLEARANCE, rear + CLEARANCE
 
 
 def clamp_pocket(wall: Panel, x: float, floor_top: float) -> None:

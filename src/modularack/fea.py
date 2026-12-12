@@ -70,6 +70,12 @@ whose memory grows steeply with the mesh (47 GB on a 10 in 4U ear)."""
 MESH_SIZE = 1.5
 """Largest tetrahedron edge, mm."""
 MESH_RETRY_SCALE = 0.85
+CORNER_COARSE = 4.0
+"""Largest tetrahedron edge, mm, in a one-piece corner's wall away from the ear and the brace patches."""
+CORNER_ROOT = 40.0
+"""mm of wall behind the ear meshed at MESH_SIZE: the ear's root, where its stress peaks. Against a uniform
+1.5 mm mesh (2026-12-11, 1U-4U corners) the graded one is within -1.9 % .. +0.8 % on both factors, and wider
+zones (80, 120 mm) don't move it: what matters is leaving gmsh's own boundary sizing on at small features."""
 
 
 @dataclass(frozen=True)
@@ -199,12 +205,41 @@ def chassis_mass(chassis: RackChassis, material: Material = PLA) -> float:
     return printed + payload
 
 
+def graded_geo(step: str, zones: list[tuple[float, float]], fine: float, coarse: float) -> str:
+    """A .geo merging `step` and sizing its mesh `fine` within each z band of `zones`, blending to `coarse`
+    outside them. gmsh's own sizing stays on, so small features (holes, hooks) still refine at the boundary."""
+    lines = ['SetFactory("OpenCASCADE");', f'Merge "{step}";']
+    for i, (z0, z1) in enumerate(zones, start=1):
+        lines += [
+            f"Field[{i}] = Box;",
+            f"Field[{i}].VIn = {fine};",
+            f"Field[{i}].VOut = {coarse};",
+            f"Field[{i}].XMin = -1e4; Field[{i}].XMax = 1e4;",
+            f"Field[{i}].YMin = -1e4; Field[{i}].YMax = 1e4;",
+            f"Field[{i}].ZMin = {z0}; Field[{i}].ZMax = {z1};",
+            f"Field[{i}].Thickness = {2 * coarse};",
+        ]
+    n = len(zones) + 1
+    lines += [
+        f"Field[{n}] = Min;",
+        f"Field[{n}].FieldsList = {{{', '.join(str(i) for i in range(1, n))}}};",
+        f"Background Field = {n};",
+    ]
+    return "\n".join(lines) + "\n"
+
+
 def _mesh(
-    source: Path, work: Path, mesh_size: float | None = None
+    source: Path, work: Path, mesh_size: float | None = None, fine_zones: list[tuple[float, float]] | None = None
 ) -> tuple[dict[int, tuple[float, float, float]], list[list[int]], list[int]]:
-    """Second-order tetrahedra of a STEP (or a .geo merging several), with each element's volume tag."""
+    """Second-order tetrahedra of a STEP (or a .geo merging several), with each element's volume tag.
+
+    fine_zones: z bands meshed at MESH_SIZE, the rest at CORNER_COARSE (a graded mesh of a STEP)."""
     msh = work / "part.msh"
     base = MESH_SIZE if mesh_size is None else mesh_size
+    if fine_zones:
+        geo = work / "graded.geo"
+        geo.write_text(graded_geo(source.name, fine_zones, base, CORNER_COARSE))
+        source, base = geo, CORNER_COARSE
     # gmsh's 3D mesher occasionally gives up on a thin sliver; a slightly finer mesh gets past it.
     for size in (base, base * MESH_RETRY_SCALE):
         result = subprocess.run(
@@ -579,7 +614,15 @@ def corner_problem(
     moment = load * chassis.depth / 2
     part = segment.solids()["plate"].moved(ear.placement.inverse() * segment.placement)
     export_step(part, work / "part.step")
-    nodes, elements, _ = _mesh(work / "part.step", work)
+    # Fine only where the stress is judged or applied: the ear and its root, and the brace's or clamp's patch.
+    zones = [(-50.0, ear.thickness + CORNER_ROOT)]
+    if brace is Brace.WEB:
+        clamp_w = EAR_THICKNESS + PostChannel().web_depth + WEB_CLEARANCE + WEB_JAW - WEB_PLATE / 2
+        zones.append((clamp_w - WEB_PLATE / 2 - 10, clamp_w + WEB_PLATE / 2 + 10))
+    elif brace in (Brace.STRUT, Brace.KNEE):
+        prop_w = ear.thickness + KNEE_DEPTH * segment.length
+        zones.append((prop_w - 20, prop_w + 20))
+    nodes, elements, _ = _mesh(work / "part.step", work, fine_zones=zones)
     if any(isinstance(f, RackHook | RackPeg | SpringHook) for f in ear.features):
         fixed, partial = _hook_supports(ear, nodes)
     else:
