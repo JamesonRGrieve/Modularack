@@ -72,6 +72,8 @@ MESH_SIZE = 1.5
 MESH_RETRY_SCALE = 0.85
 CORNER_COARSE = 4.0
 """Largest tetrahedron edge, mm, in a one-piece corner's wall away from the ear and the brace patches."""
+CORNER_RETRY_COARSE = 3.0
+"""The graded mesh's last try when gmsh refuses CORNER_COARSE and its retry (within 1 % of 4 mm: zr-subprobe-3)."""
 CORNER_ROOT = 40.0
 """mm of wall behind the ear meshed at MESH_SIZE: the ear's root, where its stress peaks. Against a uniform
 1.5 mm mesh (2026-12-11, 1U-4U corners) the graded one is within -1.9 % .. +0.8 % on both factors, and wider
@@ -236,12 +238,14 @@ def _mesh(
     fine_zones: z bands meshed at MESH_SIZE, the rest at CORNER_COARSE (a graded mesh of a STEP)."""
     msh = work / "part.msh"
     base = MESH_SIZE if mesh_size is None else mesh_size
+    sizes = [base, base * MESH_RETRY_SCALE]
     if fine_zones:
         geo = work / "graded.geo"
         geo.write_text(graded_geo(source.name, fine_zones, base, CORNER_COARSE))
-        source, base = geo, CORNER_COARSE
+        # A graded corner's coarse part can still trip on a sliver at both sizes; 3 mm got past them all.
+        source, sizes = geo, [CORNER_COARSE, CORNER_COARSE * MESH_RETRY_SCALE, CORNER_RETRY_COARSE]
     # gmsh's 3D mesher occasionally gives up on a thin sliver; a slightly finer mesh gets past it.
-    for size in (base, base * MESH_RETRY_SCALE):
+    for size in sizes:
         result = subprocess.run(
             [
                 GMSH,
@@ -267,7 +271,7 @@ def _mesh(
         if result.returncode == 0:
             break
     else:
-        raise RuntimeError(f"gmsh failed on {source.name}: {result.stdout[-1000:]}")
+        raise RuntimeError(f"gmsh failed on {source.name}: {result.stderr[-1000:]} {result.stdout[-500:]}")
     nodes: dict[int, tuple[float, float, float]] = {}
     elements: list[list[int]] = []
     volumes: list[int] = []

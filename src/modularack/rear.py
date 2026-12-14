@@ -233,6 +233,13 @@ class RearPin(Component):
         return {"part": _diamond(g.front_holes()[0], f0, r1 + g.side * 1.0, g.mid, PIN_SIZE)}
 
 
+def tongue_spans(back: float) -> list[tuple[float, float]]:
+    """Rack x spans of a side's two wall pockets (`pockets_for`) with the tongue's clearance, the front arm's
+    tongues at `back` and TONGUE_SPACING ahead of it: a wall seam must stay off them."""
+    half = TONGUE_LENGTH / 2 + TONGUE_CLEARANCE
+    return [(x - half, x + half) for x in (back - TONGUE_SPACING, back)]
+
+
 def pockets_for(wall: Panel, layout: RearLayout) -> None:
     """Cut the front arm's two pockets into the wall's outer face, open at its bottom edge."""
     for x in layout.tongues:

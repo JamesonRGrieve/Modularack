@@ -67,6 +67,13 @@ def test_no_wall_seam_lands_on_a_web_clamps_tongue() -> None:
     assert report.clean, report
 
 
+def test_no_wall_seam_lands_on_a_rear_supports_tongue() -> None:
+    # zr-matrix-9-15in (2026-12-14): a left-wall seam's knob filled 141.7 mm3 of the front arm's pocket.
+    (config,) = [c for c in configurations() if c.name == "15in_1U_none_screw_support-rear_tl-none_psu-none"]
+    report = check(config.chassis())
+    assert report.clean, report
+
+
 @pytest.mark.parametrize("units", [1, 4])
 def test_the_web_clamps_grip_holds_twice_what_it_carries(units: int) -> None:
     chassis = RackChassis(RACK_19_INCH, units, 470, web_clamp=PostChannel())

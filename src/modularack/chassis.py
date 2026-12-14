@@ -57,7 +57,7 @@ from .layout import DEFAULT_BED, PUZZLE_SPLICE, SPLICE, Bed, Panel, SeamStyle, f
 from .plate import Boss, BossPocket, Edge, Feature, Frame, Plate, RectCut, Rib, Slot, ThroughHole, feature_extent
 from .power import PowerSupplyBay
 from .print_settings import SOLID
-from .rear import TONGUE_SPACING, RearArm, RearLayout, RearPin, pockets_for
+from .rear import TONGUE_SPACING, RearArm, RearLayout, RearPin, pockets_for, tongue_spans
 from .rear import TOP_MARGIN as REAR_TOP_MARGIN
 from .standards import (
     ATX_PSU,
@@ -536,6 +536,11 @@ class RackChassis(Component):
                 a, b = tongue_span(self.web_clamp, EAR_THICKNESS)
                 left_keep.append((a - e, b - e))
                 right_keep.append((d - b, d - a))
+            if self.rear_support is not None:
+                # Likewise the rear support's two tongue pockets (zr-matrix-9-15in: a knob filled one).
+                for a, b in tongue_spans(self.depth - REAR_TONGUE_INSET):
+                    left_keep.append((a - e, b - e))
+                    right_keep.append((d - b, d - a))
             left = Panel(
                 f"{self.name}_left_wall",
                 d - e,
