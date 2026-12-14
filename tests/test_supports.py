@@ -74,6 +74,13 @@ def test_no_wall_seam_lands_on_a_rear_supports_tongue() -> None:
     assert report.clean, report
 
 
+def test_a_chassis_deeper_than_the_shortest_rack_gets_no_rear_support() -> None:
+    # zr-matrix-9-15in (2026-12-14): 578 mm deep, its rear tongue lay past the front arm's end (invalid arm).
+    (config,) = [c for c in configurations() if c.name == "15in_3U_e-atx_hook_1p_support-rear_tl-box_psu-front"]
+    with pytest.raises(ValueError, match="past the rear support's shortest rack depth"):
+        config.chassis().build()
+
+
 @pytest.mark.parametrize("units", [1, 4])
 def test_the_web_clamps_grip_holds_twice_what_it_carries(units: int) -> None:
     chassis = RackChassis(RACK_19_INCH, units, 470, web_clamp=PostChannel())

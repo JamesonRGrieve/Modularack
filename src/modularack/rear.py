@@ -167,6 +167,11 @@ class RearLayout:
             raise ValueError("The rack's rear posts are too close to the chassis for a rear support")
         if not self.hole_heights():
             raise ValueError("A rear support needs at least one rack hole within the chassis's height")
+        if max(self.tongues) + TONGUE_LENGTH / 2 > self.front_end:
+            raise ValueError(
+                "The chassis reaches past the rear support's shortest rack depth: its rear tongue would hang "
+                "off the front arm (start the rack-depth range deeper)"
+            )
 
 
 class RearArm(Component):
