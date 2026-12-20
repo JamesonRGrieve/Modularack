@@ -4,7 +4,7 @@ version = "0.0.1"
 description = "Modular, 3D-printable rack system for 10, 15 and 19 in racks"
 license = "AGPL-3.0-or-later"
 authors = [
-    { name = "Jameson", email = "jamesonrgrieve@gmail.com" }
+    { name = "Jameson", email = "info@zephyrex.ca" }
 ]
 requires-python = ">=3.13"
 dependencies = [
