@@ -395,8 +395,26 @@ pulled by its socket, and the socket's jaws, at the joint's tension and shear wi
 web's top. On `UNIT` the knob holds x6.1 and its jaws x6.5; on `HOLE`, whose web is shallower and keeps its
 knobs above the ledge, x2.4 and x3.9. The socket holds only the head's full-width upper part, so a knob
 also bends across its layers: it carries x2 at about 18 % of its neck's nominal tensile strength, and the
-closed-form ratings use 17 % (`KNOB_EFFICIENCY`). A pair of rails carries 88 kg at x2 (33 kg on `HOLE`).
-A shelf's beams carry 63 kg, where their knobs hold x2.1 in the same solve, so a shelf is rated 63 kg.
+closed-form ratings use 17 % (`KNOB_EFFICIENCY`). Short-term, in PLA at room temperature, a pair of rails
+carries 88 kg at x2 (33 kg on `HOLE`), and a shelf's beams 63 kg, where their knobs hold x2.1 in the same solve.
+
+Those are not ratings for a server left on the rack. Held for years in a warm cabinet, the allowable stress is
+the data sheet's x heat retention (`thermal.retention`) x the long-term share (`creep.long_term_fraction`) x 0.7
+for print voids and layer bonding, and x2 sits on top of that. Bending and the rack teeth go with in-layer
+strength, a knob with strength across its layers. **Provisional worst-case ratings**, until coupon prints
+replace the assumed shares:
+
+| Pair of rails (`UNIT`) / shelf | 30 C | 40 C | 50 C |
+|---|---|---|---|
+| PLA | 19 / 14 kg | 12 / 8.5 kg | 2.7 / 1.9 kg |
+| PETG | 25 / 16 kg | 16 / 10 kg | 6.5 / 4.2 kg |
+| ABS | 19 / 12 kg | 15 / 9.4 kg | 10 / 6.4 kg |
+| ASA | 16 / 12 kg | 12 / 8.8 kg | 7.2 / 5.4 kg |
+| PC Blend | 31 / 22 kg | 22 / 16 kg | 14 / 10 kg |
+
+On `HOLE` the rails carry less: 8.1 kg in PC Blend at 40 C, 4.5 kg in PLA. The best consumer filament,
+PC Blend, gives the published ceiling: **rails 22 kg, shelf 16 kg at 40 C**. Its heat curve has no DMA behind it
+(straight to its 93 C HDT), so it is the least certain row.
 
 The analysis drove two design changes: the ears are 9 mm thick (at 6 mm the 19 in 1U ear
 reached 14.7 MPa interlayer shear around its top screw, x1.2), and wall seams are staggered
