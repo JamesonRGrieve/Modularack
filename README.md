@@ -101,10 +101,12 @@ drive dimensions, the SFF-8323 / SFF-8223 drive connector position, and fan scre
   - `knee_brace_units=1` or `2`: a strut fitted from the side (open-frame racks, or with a side
     panel off) props each side wall from a square hole one or two units below the chassis. Those
     units' hole columns must be free.
-  - `rear_support=(shortest, longest)` (four-post racks): two arms per side, hung on the wall and
-    pegged into the rear posts' square holes, locked at any length in the rack-depth range by a
-    printed pin through a 1 mm vernier of holes. Both arms must fit the bed, which limits the range
-    (about 120 mm for a 470 mm chassis).
+  - `rear_support=(shortest, longest)` (four-post racks): two arms per side. The front arm hangs on the
+    wall; the rear arm hooks behind the rear post's flange in every square hole of its height (push in,
+    drop, as the hook ears do), so the post end carries the arm's bending by itself. A tooth on the rear
+    arm rides in a long slot through the front arm and slides, so the pair fits any depth in the range
+    with nothing to set; the rear arm's own spring keeps the tooth in (flex its front end outboard to fit
+    or free it). Both arms must fit the bed, which limits the range (about 120 mm for a 470 mm chassis).
   - `web_clamp=PostChannel(...)` (two-post channel racks): a jaw on each side wall grips the post's
     side web, tightened by an M5 thumbscrew into a captive nut. `PostChannel` defaults to a common
     3 in channel of 2.5 mm steel; measure your posts and pass their sizes.
@@ -114,9 +116,12 @@ drive dimensions, the SFF-8323 / SFF-8223 drive connector position, and fan scre
   edge. Segments butt end to end. A fixed joint is a jigsaw cut in the web itself, the panel seams' knob
   through its full 12 mm, with a printed clip dropped over the web's top across the butt; set the end
   segments in their posts, drop each middle one in from the server's side, clip, and lift the clips to
-  take it apart. The rear joint is a pinned splice plate with a 10/9 mm vernier, which sets any post
-  spacing in the range (690 to 750 mm by default) to the millimetre. End plates peg into every square
-  hole they span. `Sacrifice.UNIT` gives the rails the U below the server and keeps its ears on the hole
+  take it apart. The rear joint sets the length: a splice plate on the web's outer face carries rows of
+  teeth into a rack of slots through the web, 6 mm apart, held in by a latch dropped over the web at each
+  end of the plate. The rail sets in 6 mm steps over its range (690 to 750 mm by default), and a printed
+  wedge dropped into a pocket in the rear end plate fills what's left against the post: it is thicker at
+  the top, so it settles until it is tight, and its 14 degree taper holds by friction (lift it to take
+  the rail out). End plates peg into every square hole below the wedge's pocket. `Sacrifice.UNIT` gives the rails the U below the server and keeps its ears on the hole
   pattern; `Sacrifice.HOLE` raises the server about one square hole instead. `shelf=True` hangs
   cross-beams and deck plates on the ledges; each beam is two halves on the same jigsaw, with a clip set
   flush in its top.
@@ -382,8 +387,8 @@ their plate's plane: FEA puts the cover arm at 1.15 % strain (closed form 1.16 %
 from x3.13 / x2.44 to x2.86 / x2.52, and wall bending stays x3.3.
 
 **Server rails.** A Dell R720 (29.5 kg) on a pair of rails at their longest span, half its weight as a
-point load at mid-span (worse than its spread weight): bending x30, the rear vernier's pins x6.0, sag
-0.28 mm with `Sacrifice.UNIT`; bending x16, pins x3.5, sag 0.73 mm with `Sacrifice.HOLE`.
+point load at mid-span (worse than its spread weight): bending x30, the rear joint's teeth x6.7, sag
+0.28 mm with `Sacrifice.UNIT`; bending x16, teeth x3.9, sag 0.73 mm with `Sacrifice.HOLE`.
 
 The jigsaw joints are solved in CalculiX (`uv run python -m modularack.rail_fea`): the most loaded knob,
 pulled by its socket, and the socket's jaws, at the joint's tension and shear with the butt bearing about the

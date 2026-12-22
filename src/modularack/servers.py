@@ -17,10 +17,13 @@ seams' knob (`puzzle`) through the web's thickness: the knobs carry the bending 
 layers' plane, and the butting ends bear its compression. A knob belongs to the joint's rear segment and
 points forward, so the end segments go into their posts first and each middle one drops in sideways, from
 the front; a clip dropped over the web's top across the butt keeps the two from parting sideways, and lifts
-off. The joint nearest the rear (where bending is smallest) is a vernier: a splice plate on the web's outer
-face, its holes 10 mm apart against the rear segment's 9 mm, pinned, so the rail sets to any post spacing in
-its range to the millimetre. End plates bear on the posts' inner faces with a peg through every square hole
-the rail spans.
+off. The joint nearest the rear (where bending is smallest) sets the length: a splice plate on the web's outer
+face carries rows of teeth into a toothed rack of slots through the segments' web, `RACK_PITCH` apart, so the
+rail sets in steps; a latch dropped over the web's top at each end of the plate holds its teeth in, and lifts
+off. The front end plate bears on its post's inner face; the rear one is up to a step short of its post, and a
+printed wedge dropped into a pocket in its rear face fills the gap: it is thicker at the top, so it settles
+until it is tight, and its slope is shallow enough to lock. End plates hang on the posts with a peg through
+every square hole below the wedge's pocket.
 
 `shelf=True` adds cross-beams hung on the ledges and deck plates on them, for gear that isn't rack-mounted
 (it needs `Sacrifice.UNIT`: the beams hang in the sacrificed U). Each beam is two halves joined at the middle
@@ -34,7 +37,7 @@ import math
 from dataclasses import dataclass
 from enum import StrEnum
 
-from build123d import Box, Location, Part, Plane, RegularPolygon, Vector, extrude
+from build123d import Box, Face, Location, Part, Plane, Vector, Wire, extrude
 
 from . import puzzle
 from .component import Component
@@ -91,14 +94,36 @@ PEG_PROUD = 1.0
 SEGMENT_MAX = 230.0
 """Longest segment the bed takes lying flat, with a margin."""
 ENGAGE = 45.0
-"""How far a splice plate reaches along each segment at a fixed joint."""
+"""How far the splice plate reaches forward of the adjusting joint's butt."""
 SPLICE_THICKNESS = 6.0
 SPLICE_GAP = 0.3
-PIN = 5.0
-"""Diamond pin, across its flats."""
-PIN_CLEARANCE = 0.2
-PIN_INSET = 10.0
-"""Pin rows sit this far inside the web's top and bottom."""
+ROW_INSET = 10.0
+"""The tooth rows' centres sit this far inside the web's top and bottom."""
+RACK_PITCH = 6.0
+"""The step the rail's length sets in; the wedge takes up the rest."""
+TOOTH_WIDTH = 3.0
+"""Along the rail."""
+TOOTH_HEIGHT = 16.0
+TOOTH_REACH = 8.0
+"""How far a tooth reaches into the web, past the splice gap."""
+TOOTH_CLEARANCE = 0.2
+TEETH = 6
+"""Teeth in each row, at each end of the plate."""
+TOOTH_FIRST = 8.0
+"""From the butt to the nearest tooth's centre, either side."""
+PLATE_TAIL = 6.0
+"""The plate past its last tooth."""
+WEDGE_SLOPE = 0.25
+"""The wedge's taper, across per height: under about 14 degrees, so friction holds it."""
+WEDGE_HEIGHT = 16.0
+WEDGE_FLOOR = 2.0
+"""The pocket's depth at its bottom."""
+WEDGE_WALL = 2.0
+"""Left outboard of the pocket; it opens on the web's inner face."""
+WEDGE_CLEARANCE = 0.3
+WEDGE_KEY = 2.0
+"""The key on the wedge's front, and its groove in the pocket's floor: wide and deep. It holds the wedge
+across the rail; narrow enough that the groove's roof bridges."""
 KNOB_MARGIN = 8.0
 """From a web's (or beam's) top and bottom to the nearest knob's centre."""
 CLIP_LENGTH = 30.0
@@ -111,11 +136,6 @@ KNOB_EFFICIENCY = 0.17
 """The share of its neck's nominal tensile strength a jigsaw knob carries at x2: the socket holds only the head's
 full-width upper part, so the knob also bends across its layers. From `rail_fea` (2026-12-08): 0.18 for a rail's
 12 mm web and a shelf beam's 10 mm alike, taken a little lower."""
-PITCH_A = 10.0
-PITCH_B = 9.0
-VERNIER_ENGAGE = 100.0
-"""How far the vernier splice reaches along the rear segment at the longest span: a full cycle of ten
-PITCH_B holes."""
 
 
 def _box(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float) -> Part:
@@ -123,12 +143,6 @@ def _box(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float) -> Pa
     part's location, which would put a lone `Pos(...) * Box(...)` back at the origin."""
     (x0, x1), (y0, y1), (z0, z1) = sorted((x0, x1)), sorted((y0, y1)), sorted((z0, z1))
     return Box(x1 - x0, y1 - y0, z1 - z0).translate(Vector((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2))
-
-
-def _pin(x: float, y0: float, y1: float, z: float, size: float) -> Part:
-    lo, hi = sorted((y0, y1))
-    shape = Plane(origin=(x, lo, z), x_dir=(1, 0, 0), z_dir=(0, 1, 0)) * RegularPolygon(size / math.sqrt(2), 4)
-    return extrude(shape, amount=hi - lo)
 
 
 @dataclass(frozen=True)
@@ -179,11 +193,11 @@ class RailLayout:
         return FLANGE_THICKNESS + span
 
     @property
-    def pin_rows(self) -> tuple[float, float]:
-        """The pins' rows, as far apart as the web allows and clear of the ledge (a pin hole under the
-        ledge would end in a ceiling): below it in the sacrificed U, else just above it."""
-        low = self.bottom + PIN_INSET if self.sacrifice is Sacrifice.UNIT else self.ledge_top + PIN_INSET
-        return low, self.top - PIN_INSET
+    def rows(self) -> tuple[float, float]:
+        """The tooth rows, as far apart as the web allows and clear of the ledge (a slot under the ledge
+        would end in a ceiling): below it in the sacrificed U, else just above it."""
+        low = self.bottom + ROW_INSET if self.sacrifice is Sacrifice.UNIT else self.ledge_top + ROW_INSET
+        return low, self.top - ROW_INSET
 
     @property
     def bottom(self) -> float:
@@ -194,8 +208,8 @@ class RailLayout:
         return self.span[1] - self.span[0]
 
     def butts(self) -> list[float]:
-        """Rack x of each butt joint at the shortest span; the last is the vernier (near the rear, where the
-        bending moment is smallest)."""
+        """Rack x of each butt joint at the shortest span; the last adjusts (near the rear, where the bending
+        moment is smallest)."""
         reach = self.rear(self.span[0]) - self.front
         # A segment's knobs reach past its front butt: leave them room on the bed.
         count = math.ceil(reach / (SEGMENT_MAX - puzzle.REACH))
@@ -225,43 +239,65 @@ class RailLayout:
         _, wo = self.web
         return Plane(origin=(self.butts()[joint], wo, z), x_dir=(-1, 0, 0), z_dir=(0, -self.side, 0))
 
-    def splice(self, joint: int) -> tuple[float, float]:
-        """A splice plate's rack x range at the shortest span."""
-        butt = self.butts()[joint]
-        if joint < len(self.butts()) - 1:
-            return butt - ENGAGE, butt + ENGAGE
-        return butt - ENGAGE, butt + VERNIER_ENGAGE + self.travel
+    @property
+    def steps(self) -> int:
+        """Rack steps the rail sets over: enough to cover its travel."""
+        return math.ceil(self.travel / RACK_PITCH - 1e-9)
+
+    def splice(self) -> tuple[float, float]:
+        """The splice plate's rack x range at the shortest span."""
+        butt = self.butts()[-1]
+        return butt - ENGAGE, max(self.teeth("rear")) + TOOTH_WIDTH / 2 + PLATE_TAIL
 
     def is_vernier(self, joint: int) -> bool:
+        """Whether a joint is the adjusting one."""
         return joint == len(self.butts()) - 1
 
     def splice_y(self) -> tuple[float, float]:
         _, wo = self.web
         return wo + self.side * SPLICE_GAP, wo + self.side * (SPLICE_GAP + SPLICE_THICKNESS)
 
-    def holes(self, joint: int, piece: str) -> list[float]:
-        """Pin holes at a joint, in the front segment, the rear segment or the plate. A fixed joint takes one
-        column each side of the butt; the vernier's plate holes are PITCH_A apart over its rear reach and the
-        rear segment's PITCH_B apart, the first of each lined up at the shortest span."""
-        butt = self.butts()[joint]
-        front = butt - ENGAGE / 2
-        if not self.is_vernier(joint):
-            rear = butt + ENGAGE / 2
-            return {"front": [front], "rear": [rear], "plate": [front, rear]}[piece]
-        first = butt + PITCH_A / 2
-        if piece == "front":
-            return [front]
-        if piece == "rear":
-            return [first + n * PITCH_B for n in range(int((VERNIER_ENGAGE - PITCH_A / 2 - PIN) // PITCH_B) + 1)]
-        reach = VERNIER_ENGAGE + self.travel - PITCH_A / 2 - PIN
-        return [front] + [first + n * PITCH_A for n in range(int(reach // PITCH_A) + 1)]
+    def teeth(self, end: str) -> list[float]:
+        """Rack x of the plate's teeth at its front or rear end, at the shortest span. The front ones sit in
+        the front segment's slots; at the shortest span the rear ones sit in the rear segment's last slots,
+        and each longer step moves the rear segment back one slot."""
+        butt = self.butts()[-1]
+        if end == "front":
+            return [butt - TOOTH_FIRST - k * RACK_PITCH for k in range(TEETH)]
+        return [butt + TOOTH_FIRST + (self.steps + k) * RACK_PITCH for k in range(TEETH)]
 
-    def hole_heights(self) -> list[float]:
+    def slots(self, piece: str) -> list[float]:
+        """Rack x of the slots through the front or rear segment's web, at the shortest span."""
+        if piece == "front":
+            return self.teeth("front")
+        butt = self.butts()[-1]
+        return [butt + TOOTH_FIRST + j * RACK_PITCH for j in range(TEETH + self.steps)]
+
+    def setting(self, span: float) -> int:
+        """The rack step for a post spacing: the longest rail that still fits, the wedge filling the rest."""
+        return min(self.steps, math.floor((span - self.span[0]) / RACK_PITCH + 1e-9))
+
+    @property
+    def wedge_zone(self) -> tuple[float, float]:
+        """z of the rear end plate's wedge pocket: room for the wedge to settle a whole step."""
+        return self.top - WEDGE_HEIGHT - RACK_PITCH / WEDGE_SLOPE - 1.0, self.top
+
+    def wedge_floor(self, z: float) -> float:
+        """The pocket's depth into the rear end plate at height z: deeper towards the top."""
+        return WEDGE_FLOOR + WEDGE_SLOPE * (z - self.wedge_zone[0])
+
+    def wedge_y(self) -> tuple[float, float]:
+        """y of the pocket: open on the web's inner face, a wall left outboard."""
+        wi, wo = self.web
+        return wi, wo - self.side * WEDGE_WALL
+
+    def hole_heights(self, below: float = math.inf) -> list[float]:
+        """Every rack hole within the web's height whose peg stays under `below`."""
         heights = []
         for unit in range(self.units + 1):
             for offset in U_HOLE_OFFSETS:
                 z = unit * RACK_UNIT + offset
-                if self.bottom + 1 <= z - SQUARE_HOLE / 2 and z + SQUARE_HOLE / 2 <= self.top - 1:
+                if self.bottom + 1 <= z - SQUARE_HOLE / 2 and z + SQUARE_HOLE / 2 <= min(self.top, below) - 1:
                     heights.append(z)
         return heights
 
@@ -272,9 +308,17 @@ class RailLayout:
             raise ValueError(f"The ledges would miss the {self.server.name}'s sides: it is too narrow for them")
         if self.span[1] < self.span[0]:
             raise ValueError(f"Rail span {self.span} runs backwards")
-        limit = SEGMENT_MAX - ENGAGE - VERNIER_ENGAGE
-        if self.travel > limit:
+        x0, x1 = self.splice()
+        if x1 - x0 > SEGMENT_MAX:
+            limit = (SEGMENT_MAX - ENGAGE - TOOTH_FIRST - TEETH * RACK_PITCH - PLATE_TAIL) // RACK_PITCH * RACK_PITCH
             raise ValueError(f"A rail adjusts over {limit:.0f} mm at most; build a kit for your rack's span range")
+        segs = self.segments()
+        if max(self.slots("rear")) + RACK_PITCH > segs[-1][1] - END_THICKNESS - self.wedge_floor(self.top) - WEDGE_KEY:
+            raise ValueError("The rail's rear segment is too short for its rack: narrow the span range")
+        if min(self.slots("front")) - RACK_PITCH < segs[-2][0]:
+            raise ValueError("The rail's segment ahead of the rack is too short for its teeth")
+        if len(self.hole_heights(self.wedge_zone[0])) < 2:
+            raise ValueError("The rail's rear end plate keeps fewer than two pegs under its wedge pocket")
 
 
 class RailSegment(Component):
@@ -297,8 +341,8 @@ class RailSegment(Component):
         part += _box(x0, x1, *ledge_y, g.ledge_top - LEDGE_THICKNESS, g.ledge_top)
         if k > 0:
             if g.is_vernier(k - 1):
-                for x in g.holes(k - 1, "rear"):
-                    part -= self._holes(x)
+                for x in g.slots("rear"):
+                    part -= self._slots(x)
             else:
                 for z in g.knob_stations():
                     frame = g.knob_frame(k - 1, z)
@@ -306,8 +350,8 @@ class RailSegment(Component):
                     part -= frame * puzzle._ears(puzzle.root_ear_centres(), g.thickness)
         if k < len(segs) - 1:
             if g.is_vernier(k):
-                for x in g.holes(k, "front"):
-                    part -= self._holes(x)
+                for x in g.slots("front"):
+                    part -= self._slots(x)
             else:
                 for z in g.knob_stations():
                     part -= g.knob_frame(k, z) * puzzle.knob_solid(g.thickness, puzzle.CLEARANCE)
@@ -318,25 +362,33 @@ class RailSegment(Component):
             part += self._end(rear, -1)
             lip_x = rear - END_THICKNESS
             part += _box(lip_x - LIP_LENGTH, lip_x, *ledge_y, g.ledge_top, g.ledge_top + LIP_HEIGHT)
+            part -= _wedge(g, WEDGE_CLEARANCE, pocket=True)
         return {"part": part}
 
-    def _holes(self, x: float) -> Part:
+    def _slots(self, x: float) -> Part:
+        """A slot through the web at each tooth row."""
         g = self.layout
         wi, wo = g.web
-        return _pin_pair(g, x, wi - g.side, wo + g.side, PIN + PIN_CLEARANCE)
+        w, h = TOOTH_WIDTH / 2 + TOOTH_CLEARANCE, TOOTH_HEIGHT / 2 + TOOTH_CLEARANCE
+        low, high = (_box(x - w, x + w, wi - g.side, wo + g.side, z - h, z + h) for z in g.rows)
+        return low + high
 
     def _end(self, face: float, inward: float) -> Part:
-        """An end plate bearing on a post's inner face, with a peg through every square hole it spans."""
+        """An end plate bearing on a post's inner face, with a peg through every square hole it spans. The
+        rear one's pegs reach a step further, through the post however short of it the rail sets, and stop
+        under its wedge pocket."""
         g = self.layout
         wi, wo = g.web
         plate = _box(face, face + inward * END_THICKNESS, wi, wo, g.bottom, g.top)
         hole_y = g.side * g.rack.hole_spacing / 2
-        for z in g.hole_heights():
+        rear = inward < 0
+        reach = FLANGE_THICKNESS + PEG_PROUD + (RACK_PITCH if rear else 0.0)
+        for z in g.hole_heights(g.wedge_zone[0] if rear else math.inf):
             low = z - SQUARE_HOLE / 2
             peg_y = (hole_y - g.side * PEG_WIDTH / 2, wo)
             plate += _box(
                 face + inward * 0.5,
-                face - inward * (FLANGE_THICKNESS + PEG_PROUD),
+                face - inward * reach,
                 *peg_y,
                 low,
                 low + SQUARE_HOLE - HOOK_VERTICAL_CLEARANCE,
@@ -344,9 +396,41 @@ class RailSegment(Component):
         return plate
 
 
-def _pin_pair(g: RailLayout, x: float, y0: float, y1: float, size: float) -> Part:
-    low, high = g.pin_rows
-    return _pin(x, y0, y1, low, size) + _pin(x, y0, y1, high, size)
+def _wedge(g: RailLayout, clearance: float, pocket: bool) -> Part:
+    """The rear end plate's wedge pocket (`pocket`, grown by `clearance`), or the wedge itself seated for the
+    shortest span (shrunk by it). Both are a profile in the rail's (x, z) plane run across the pocket's y, plus
+    the key and its groove at the pocket's middle; the pocket runs out through the plate's top."""
+    face = g.rear(g.span[0])
+    z0, z1 = g.wedge_zone
+    sign = 1.0 if pocket else -1.0
+    c = -sign * clearance
+    y_in, y_out = g.wedge_y()
+    if pocket:
+        bottom, top = z0, z1 + 1.0
+        back = face + 1.0
+        y_in -= g.side * 1.0
+    else:
+        # Seated for the shortest span, as high as it goes: each step longer, it settles 1 / WEDGE_SLOPE lower.
+        top = z1
+        bottom = top - WEDGE_HEIGHT
+        back = face
+        y_out -= g.side * clearance
+    ya, yb = sorted((y_in, y_out))
+
+    def floor(z: float, extra: float) -> float:
+        return face - g.wedge_floor(z) - extra + c
+    body = [(back, bottom), (floor(bottom, 0.0), bottom), (floor(top, 0.0), top), (back, top)]
+    part = _xz_prism(body, ya, yb)
+    mid, half = sum(g.wedge_y()) / 2, WEDGE_KEY / 2 - c
+    key = [(floor(bottom, 0.0) + 0.1, bottom), (floor(bottom, WEDGE_KEY), bottom), (floor(top, WEDGE_KEY), top)]
+    key.append((floor(top, 0.0) + 0.1, top))
+    return part + _xz_prism(key, mid - half, mid + half)
+
+
+def _xz_prism(profile: list[tuple[float, float]], y0: float, y1: float) -> Part:
+    """An (x, z) profile run along y from y0 to y1."""
+    face = Face(Wire.make_polygon([Vector(x, y0, z) for x, z in profile], close=True))
+    return extrude(face, amount=y1 - y0, dir=(0, 1, 0))
 
 
 class RailClip(Component):
@@ -376,7 +460,8 @@ def _clip(centre: float, inner: float, outer: float, side: float, top: float, c:
 
 
 class SplicePlate(Component):
-    """The plate on a rail's outer face that joins two segments at the vernier, pinned to both."""
+    """The plate on a rail's outer face that joins the two segments at the adjusting joint: rows of teeth at
+    each end, into the segments' slots."""
 
     def __init__(self, name: str, layout: RailLayout, joint: int) -> None:
         super().__init__(name)
@@ -386,27 +471,45 @@ class SplicePlate(Component):
 
     def solids(self) -> dict[str, Part]:
         g = self.layout
-        x0, x1 = g.splice(self.joint)
+        x0, x1 = g.splice()
         y0, y1 = g.splice_y()
         plate = _box(x0, x1, y0, y1, g.bottom, g.top)
-        for x in g.holes(self.joint, "plate"):
-            plate -= _pin_pair(g, x, y0 - g.side, y1 + g.side, PIN + PIN_CLEARANCE)
+        _, wo = g.web
+        tip = wo - g.side * TOOTH_REACH
+        for x in g.teeth("front") + g.teeth("rear"):
+            for z in g.rows:
+                w, h = TOOTH_WIDTH / 2, TOOTH_HEIGHT / 2
+                plate += _box(x - w, x + w, y0, tip, z - h, z + h)
         return {"part": plate}
 
 
-class RailPin(Component):
-    """A diamond pin through a lap, printed lying on a flat face so it shears across its layers."""
+class PlateLatch(Component):
+    """A U dropped over the web's top and the splice plate at one end of the plate: it holds the plate's teeth
+    in their slots, and lifts off. Printed upside down, on its top."""
 
-    def __init__(self, name: str, layout: RailLayout, x: float, z: float) -> None:
+    def __init__(self, name: str, layout: RailLayout, end: str) -> None:
         super().__init__(name)
-        self.layout, self.x, self.z = layout, x, z
-        self.print_location = Location(Plane(origin=(0, 0, 0), x_dir=(0, 1, 0), z_dir=(1, 0, 1))).inverse()
+        self.layout, self.end = layout, end
+        self.print_location = Location(Plane(origin=(0, 0, 0), x_dir=(1, 0, 0), z_dir=(0, 0, -1))).inverse()
 
     def solids(self) -> dict[str, Part]:
         g = self.layout
+        teeth = g.teeth(self.end)
         wi, _ = g.web
         _, outer = g.splice_y()
-        return {"part": _pin(self.x, wi, outer + g.side * 1.0, self.z, PIN)}
+        return {"part": _clip(sum(teeth) / len(teeth), wi, outer, g.side, g.top, CLIP_CLEARANCE, CLIP_WALL)}
+
+
+class RailWedge(Component):
+    """The wedge that fills the gap between the rear end plate and its post. Printed lying on its back."""
+
+    def __init__(self, name: str, layout: RailLayout) -> None:
+        super().__init__(name)
+        self.layout = layout
+        self.print_location = Location(Plane(origin=(0, 0, 0), x_dir=(0, 1, 0), z_dir=(-1, 0, 0))).inverse()
+
+    def solids(self) -> dict[str, Part]:
+        return {"part": _wedge(self.layout, WEDGE_CLEARANCE, pocket=False)}
 
 
 @dataclass(frozen=True)
@@ -414,8 +517,8 @@ class Strength:
     """Closed-form margins for one rail carrying half the server (x2 is the target, on PLA's 51 MPa)."""
 
     bending: float
-    lap_pins: float
-    """The vernier's pins."""
+    teeth: float
+    """The adjusting joint's teeth bending along the rail at their roots, or the web between their slots."""
     knobs: float
     """A fixed joint's most loaded knob's neck, in tension and shear."""
     deflection: float
@@ -424,22 +527,28 @@ class Strength:
 
 def rail_strength(layout: RailLayout, strength: float = 51.0, modulus: float = 2300.0) -> Strength:
     """Half the server as a point load at mid-span (worse than its spread weight), the rail a simply
-    supported beam at its longest span: bending at the half-web laps, and the pins' bearing in a half web
-    (the lap moment as a couple between the two pin rows)."""
+    supported beam at its longest span: bending in the splice plate, and the teeth (the joint's moment as a
+    couple between the two tooth rows, each row's share split over its teeth, each tooth a cantilever loaded
+    at the middle of its reach)."""
     load = layout.server.mass * 1000 * GRAVITY / 2
     span = layout.span[1]
     moment = load * span / 4
     height = layout.top - layout.bottom
     thickness = abs(layout.web[1] - layout.web[0])
-    # At a joint the moment passes through the splice plate (the thinner part) and its pins' couple.
+    # At the adjusting joint the moment passes through the splice plate (the thinner part) and its teeth's couple.
     bending = moment / (SPLICE_THICKNESS * height**2 / 6)
-    couple = moment / (layout.pin_rows[1] - layout.pin_rows[0])
-    bearing = couple / (PIN * SPLICE_THICKNESS)
+    couple = moment / (layout.rows[1] - layout.rows[0])
+    share = couple / TEETH
+    root = share * (SPLICE_GAP + TOOTH_REACH / 2) / (TOOTH_HEIGHT * TOOTH_WIDTH**2 / 6)
+    # The web between two slots: a bar built in above and below the slot, the tooth's share spread down it.
+    land = RACK_PITCH - TOOTH_WIDTH - 2 * TOOTH_CLEARANCE
+    slot = TOOTH_HEIGHT + 2 * TOOTH_CLEARANCE
+    tooth = max(root, share * slot / 12 / (thickness * land**2 / 6))
     tension, shear = knob_demand(layout.knob_stations(), layout.top, moment, load / 2)
     neck = math.hypot(tension, shear) / (puzzle.NECK * thickness)
     second = thickness * height**3 / 12
     knobs = KNOB_EFFICIENCY * strength / neck
-    return Strength(strength / bending, strength / bearing, knobs, load * span**3 / (48 * modulus * second))
+    return Strength(strength / bending, strength / tooth, knobs, load * span**3 / (48 * modulus * second))
 
 
 def knob_demand(stations: list[float], pivot: float, moment: float, shear: float) -> tuple[float, float]:
@@ -451,7 +560,7 @@ def knob_demand(stations: list[float], pivot: float, moment: float, shear: float
 
 
 class ServerRails(Component):
-    """A pair of rails for one server in a four-post square-hole rack, with their pins."""
+    """A pair of rails for one server in a four-post square-hole rack, with their latches and wedges."""
 
     def __init__(
         self,
@@ -474,11 +583,9 @@ class ServerRails(Component):
                     self.add_child(RailClip(f"{self.name}_{side_name}_clip_{j}", layout, j))
                     continue
                 self.add_child(SplicePlate(f"{self.name}_{side_name}_splice_{j}", layout, j))
-                # At the shortest span the vernier's first plate hole lines up with the rear segment's first.
-                pins = [layout.holes(j, "front")[0], layout.holes(j, "rear")[0]]
-                for n, x in enumerate(pins):
-                    for m, z in enumerate(layout.pin_rows):
-                        self.add_child(RailPin(f"{self.name}_{side_name}_pin_{j}{n}{m}", layout, x, z))
+                for end in ("front", "rear"):
+                    self.add_child(PlateLatch(f"{self.name}_{side_name}_latch_{end}", layout, end))
+            self.add_child(RailWedge(f"{self.name}_{side_name}_wedge", layout))
             self.layout = layout
         if shelf:
             if sacrifice is not Sacrifice.UNIT:
@@ -641,7 +748,7 @@ class DeckPlate(Component):
 def rail_capacity(layout: RailLayout) -> float:
     """kg a pair of rails carries at x2: rail_strength's margins scale with the load."""
     margins = rail_strength(layout)
-    return layout.server.mass * min(margins.bending, margins.lap_pins, margins.knobs) / SAFETY
+    return layout.server.mass * min(margins.bending, margins.teeth, margins.knobs) / SAFETY
 
 
 def shelf_capacity(rails: ServerRails) -> float:

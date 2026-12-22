@@ -57,7 +57,7 @@ from .layout import DEFAULT_BED, PUZZLE_SPLICE, SPLICE, Bed, Panel, SeamStyle, f
 from .plate import Boss, BossPocket, Edge, Feature, Frame, Plate, RectCut, Rib, Slot, ThroughHole, feature_extent
 from .power import PowerSupplyBay
 from .print_settings import SOLID
-from .rear import TONGUE_SPACING, RearArm, RearLayout, RearPin, pockets_for, tongue_spans
+from .rear import TONGUE_SPACING, RearArm, RearLayout, pockets_for, tongue_spans
 from .rear import TOP_MARGIN as REAR_TOP_MARGIN
 from .standards import (
     ATX_PSU,
@@ -1422,7 +1422,6 @@ class RackChassis(Component):
         pockets_for(wall, layout)
         self.add_child(RearArm(f"{self.name}_{side}_rear_arm_front", layout, rear=False))
         self.add_child(RearArm(f"{self.name}_{side}_rear_arm_rear", layout, rear=True))
-        self.add_child(RearPin(f"{self.name}_{side}_rear_pin", layout))
 
     def _knee_brace(self, side: str, wall: Panel, edge: Edge) -> None:
         if self.knee_brace_units not in (1, 2):

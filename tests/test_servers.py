@@ -8,8 +8,8 @@ from modularack.checks import check
 from modularack.printability import overhangs
 from modularack.servers import (
     DELL_R720,
-    PITCH_A,
-    PITCH_B,
+    RACK_PITCH,
+    WEDGE_SLOPE,
     Sacrifice,
     ServerRails,
     ServerSpec,
@@ -32,22 +32,42 @@ def test_r720_rails_print_and_assemble(sacrifice: Sacrifice) -> None:
 @pytest.mark.parametrize("sacrifice", list(Sacrifice))
 def test_the_rails_carry_an_r720_with_margin(sacrifice: Sacrifice) -> None:
     margins = rail_strength(ServerRails(sacrifice=sacrifice).layout)
-    assert min(margins.bending, margins.lap_pins, margins.knobs) >= 2.0
+    assert min(margins.bending, margins.teeth, margins.knobs) >= 2.0
     assert margins.deflection < 1.0
     assert rail_capacity(ServerRails(sacrifice=sacrifice).layout) >= DELL_R720.mass
 
 
-def test_the_vernier_sets_every_millimetre_of_the_span() -> None:
+def test_the_rack_sets_every_span_in_steps_and_the_wedge_fills_the_rest() -> None:
     layout = ServerRails().layout
-    joint = len(layout.butts()) - 1
-    plate = layout.holes(joint, "plate")[1:]
-    rear = layout.holes(joint, "rear")
-    for travel in range(int(layout.travel) + 1):
-        assert min(abs(p - (r + travel)) for p in plate for r in rear) <= 0.5, travel
-    assert pytest.approx(1.0) == PITCH_A - PITCH_B
+    slots = layout.slots("rear")
+    zone = layout.wedge_zone[1] - layout.wedge_zone[0]
+    for span in range(int(layout.span[0]), int(layout.span[1]) + 1):
+        step = layout.setting(span)
+        gap = span - (layout.span[0] + step * RACK_PITCH)
+        # The rail fits, short by less than a step, which the wedge takes up by settling within its pocket.
+        assert 0 <= gap < RACK_PITCH + 1e-9, span
+        assert gap / WEDGE_SLOPE <= zone, span
+        # Each step back, the rear segment's slots still take every rear tooth.
+        for x in layout.teeth("rear"):
+            assert any(abs(x - (s + step * RACK_PITCH)) < 1e-6 for s in slots), (span, x)
 
 
-def test_a_span_range_too_wide_for_one_vernier_is_refused() -> None:
+def test_no_rail_part_is_a_printed_pin_and_each_wedge_seats() -> None:
+    rails = ServerRails()
+    assert not any("_pin_" in name for name in rails.children), "no printed pins (#76)"
+    g = rails.layout
+    side = "left" if g.side > 0 else "right"
+    wedge = rails.children[f"{rails.name}_{side}_wedge"].solids()["part"]
+    rear = rails.children[f"{rails.name}_{side}_{len(g.segments()) - 1}"].solids()["part"]
+    assert _overlap(wedge, rear) < 1e-3
+    # Its taper stops it dropping, its key holds it across the rail, and the pocket floor stops it forward.
+    for move in ((0.0, 0.0, -5.0), (0.0, g.side * 1.0, 0.0), (0.0, -g.side * 1.0, 0.0), (-1.0, 0.0, 0.0)):
+        assert _overlap(_moved(wedge, *move), rear) > 0.1, move
+    # It lifts out.
+    assert _overlap(_moved(wedge, z=30.0), rear) < 1e-3
+
+
+def test_a_span_range_too_wide_for_one_splice_plate_is_refused() -> None:
     with pytest.raises(ValueError, match="adjusts over"):
         ServerRails(span=(600.0, 760.0))
 

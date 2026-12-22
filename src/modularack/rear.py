@@ -9,10 +9,14 @@ their bending runs along the layers:
 
 - the front arm hangs on the wall by two tongues in pockets in the wall's outer face (open at its bottom
   edge, like a knee brace's socket), bearing up on the pockets' top faces;
-- the rear arm overlaps it outboard and runs back to the rear post, where pegs in every hole of its
-  height rest on the holes' bottom edges and its end face bears on the post;
-- a printed diamond pin through both locks the length. The front arm's holes are `PIN_PITCH_FRONT`
-  apart and the rear arm's `PIN_PITCH_REAR`, a vernier: some pair lines up every millimetre.
+- the rear arm overlaps it outboard and runs back to the rear post, where a rigid hook in every hole of
+  its height seats behind the flange (push in, drop `HOOK_TRAVEL`, as the hook ears do) and its end face
+  bears on the post: the post end carries the arm's bending on its own, as a couple between the face's top
+  and the hooks;
+- a tooth on the rear arm's inner face rides in a long slot through the front arm. It carries the weight
+  across, and slides: the hooks place the rear arm and the wall's pockets place the front one, so the pair
+  fits any depth in the range with nothing to set. The rear arm's own spring keeps the tooth in: flex its
+  front end outboard to fit it or take it off.
 
 `rack_depth` is the front posts' front face to the rear posts' front face; the rear posts' mounting face
 is taken to face the chassis. Both arms fit from the rear or side once the chassis is in.
@@ -20,13 +24,12 @@ is taken to face the chassis. Both arms fit from the rear or side once the chass
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 
-from build123d import Box, Location, Part, Plane, Pos, RegularPolygon, Vector, extrude
+from build123d import Box, Face, Location, Part, Plane, Pos, Vector, Wire, extrude
 
 from .component import Component
-from .hooks import HOOK_VERTICAL_CLEARANCE, SQUARE_HOLE
+from .hooks import FLANGE_GAP, HOOK_DROP, HOOK_PEG_HEIGHT, SQUARE_HOLE
 from .layout import Panel
 from .plate import edge_pocket
 from .standards import PANEL_HEIGHT_DEDUCTION, RACK_UNIT, U_HOLE_OFFSETS
@@ -41,17 +44,19 @@ TONGUE_HEIGHT = 12.0
 TONGUE_SPACING = 80.0
 """Between the front arm's two tongues."""
 TONGUE_CLEARANCE = 0.2
-PIN_SIZE = 4.0
-"""Across the diamond pin's flats."""
-PIN_CLEARANCE = 0.2
-PIN_PITCH_FRONT = 10.0
-PIN_PITCH_REAR = 9.0
-"""One millimetre less than the front arm's: a vernier, so some pair of holes lines up every millimetre."""
+TOOTH_LENGTH = 24.0
+"""The rear arm's tooth, along the rack."""
+TOOTH_HEIGHT = 6.0
+SLOT_MARGIN = 4.0
+"""Solid arm left at each end of the slot."""
+TOOTH_SHORT = 0.3
+"""The tooth stops this far inside the front arm's inner face, clear of the wall."""
+SLOT_CLEARANCE = 0.2
 OVERLAP = 90.0
-"""The arms' shortest overlap: room for a full vernier cycle of holes."""
+"""The arms' shortest overlap."""
 PEG_WIDTH = 6.0
-PEG_THROUGH = 2.66 + 1.0
-"""Through the thickest (12 gauge) flange and a little beyond."""
+HOOK_LIP = 2.5
+"""A hook's lip behind the flange, along the rack."""
 REAR_BLOCK = 12.0
 """The rear arm's end block, which carries the pegs, along the rack."""
 MAX_ARM = 235.0
@@ -65,13 +70,6 @@ TOP_MARGIN = 2.0
 def _box(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float) -> Part:
     (x0, x1), (y0, y1), (z0, z1) = sorted((x0, x1)), sorted((y0, y1)), sorted((z0, z1))
     return Pos((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2) * Box(x1 - x0, y1 - y0, z1 - z0)
-
-
-def _diamond(x: float, y0: float, y1: float, z: float, size: float) -> Part:
-    """A square set on its corner (a diamond) running along y: as a hole it prints with no ceiling."""
-    lo, hi = sorted((y0, y1))
-    shape = Plane(origin=(x, lo, z), x_dir=(1, 0, 0), z_dir=(0, 1, 0)) * RegularPolygon(size / math.sqrt(2), 4)
-    return extrude(shape, amount=hi - lo)
 
 
 def _lying(side: float) -> Location:
@@ -122,20 +120,20 @@ class RearLayout:
 
     @property
     def front_start(self) -> float:
-        return min(self.tongues) - TONGUE_LENGTH / 2
+        """Ahead of its front tongue, or further forward if the slot needs the room."""
+        slot = TOOTH_LENGTH + self.span + 2 * SLOT_CLEARANCE
+        return min(min(self.tongues) - TONGUE_LENGTH / 2, self.front_end - SLOT_MARGIN - slot - SLOT_MARGIN)
 
-    def front_holes(self) -> list[float]:
-        return [
-            self.front_end - PIN_PITCH_FRONT / 2 - k * PIN_PITCH_FRONT for k in range(int(OVERLAP // PIN_PITCH_FRONT))
-        ]
+    def tooth(self) -> tuple[float, float]:
+        """The rear arm's tooth, rack x, at the shortest depth: at the front of the slot, which runs back to
+        SLOT_MARGIN short of the front arm's end."""
+        start = self.front_end - SLOT_MARGIN - SLOT_CLEARANCE - self.span - TOOTH_LENGTH
+        return start, start + TOOTH_LENGTH
 
-    def rear_holes(self) -> list[float]:
-        """At the shortest depth the rear arm's first hole lines up with the front arm's first (the pin's
-        place); the rest run forward along the whole arm, so a deeper rack still finds a pair that lines up."""
-        first = self.front_holes()[0]
-        start = self.post_face[0] - self.rear_length
-        count = int((first - start - PIN_SIZE) // PIN_PITCH_REAR) + 1
-        return [first - k * PIN_PITCH_REAR for k in range(count)]
+    def slot(self) -> tuple[float, float]:
+        """The front arm's slot, rack x: the tooth's run from the shortest depth to the longest."""
+        a, b = self.tooth()
+        return a - SLOT_CLEARANCE, b + self.span + SLOT_CLEARANCE
 
     @property
     def mid(self) -> float:
@@ -161,10 +159,14 @@ class RearLayout:
                 f"Rear support arms of {front:.0f} and {self.rear_length:.0f} mm don't fit the bed "
                 f"(max {MAX_ARM:.0f}): narrow the rack-depth range"
             )
-        if self.post_face[0] - self.rear_length < FRONT_POST_CLEARANCE:
+        if min(self.post_face[0] - self.rear_length, self.front_start) < FRONT_POST_CLEARANCE:
             raise ValueError("The rear support's arm would reach forward into the front posts")
-        if self.post_face[0] - REAR_BLOCK < self.front_start + 2 * PIN_PITCH_FRONT:
+        if self.post_face[0] - REAR_BLOCK < self.front_start + 2 * TOOTH_LENGTH:
             raise ValueError("The rack's rear posts are too close to the chassis for a rear support")
+        if self.tooth()[0] < self.post_face[0] - self.rear_length + SLOT_MARGIN:
+            raise ValueError("The rear support's tooth would sit off the front of its rear arm")
+        if self.mid - TOOTH_HEIGHT / 2 - SLOT_CLEARANCE < self.floor_top + TONGUE_HEIGHT + 2:
+            raise ValueError("The chassis is too low for the rear support's slot above its tongues")
         if not self.hole_heights():
             raise ValueError("A rear support needs at least one rack hole within the chassis's height")
         if max(self.tongues) + TONGUE_LENGTH / 2 > self.front_end:
@@ -200,42 +202,38 @@ class RearArm(Component):
                 g.floor_top + 0.5,
                 top,
             )
-        for x in g.front_holes():
-            arm -= _diamond(x, min(y0, y1) - 1, max(y0, y1) + 1, g.mid, PIN_SIZE + PIN_CLEARANCE)
-        return arm
+        a, b = g.slot()
+        c = TOOTH_HEIGHT / 2 + SLOT_CLEARANCE
+        return arm - _box(a, b, y0 - 1, y1 + 1, g.mid - c, g.mid + c)
 
     def _rear(self) -> Part:
         g = self.layout
         y0, y1 = g.rear_y
         face = g.post_face[0]
         arm = _box(face - g.rear_length, face, y0, y1, g.floor_top + 0.5, g.top)
-        # The end block reaches inboard over the hole column; the pegs stand out of it into the post and
-        # run out to the arm's outer face, so they print from the bed.
+        # The end block reaches inboard over the hole column; the hooks stand out of it into the post and
+        # run out to the arm's outer face, so they print from the bed (their profile lies in the bed's plane).
         inner = g.y(WALL_GAP, 0.0)[0]
         arm += _box(face - REAR_BLOCK, face, inner, y1, g.floor_top + 0.5, g.top)
         for z in g.hole_heights():
-            bottom = z - SQUARE_HOLE / 2
-            peg_y = (g.hole_y - g.side * PEG_WIDTH / 2, y1)
-            arm += _box(face - 0.5, face + PEG_THROUGH, *peg_y, bottom, bottom + SQUARE_HOLE - HOOK_VERTICAL_CLEARANCE)
-        for x in g.rear_holes():
-            arm -= _diamond(x, min(y0, y1) - 1, max(y0, y1) + 1, g.mid, PIN_SIZE + PIN_CLEARANCE)
-        return arm
+            arm += _hook(face, z, (g.hole_y - g.side * PEG_WIDTH / 2, y1))
+        # The tooth, from the arm's inner face into the front arm's slot.
+        a, b = g.tooth()
+        reach = g.y(TOOTH_SHORT + WALL_GAP, 0.0)[0]
+        return arm + _box(a, b, y0, reach, g.mid - TOOTH_HEIGHT / 2, g.mid + TOOTH_HEIGHT / 2)
 
 
-class RearPin(Component):
-    """The diamond pin that locks a side's arms together: printed lying on a flat face, so the plane it
-    shears in cuts across its layers."""
-
-    def __init__(self, name: str, layout: RearLayout) -> None:
-        super().__init__(name)
-        self.layout = layout
-        # Its axis (rack y) along the bed, a flat face (normal (1, 0, 1) in the rack) down.
-        self.print_location = Location(Plane(origin=(0, 0, 0), x_dir=(0, 1, 0), z_dir=(1, 0, 1))).inverse()
-
-    def solids(self) -> dict[str, Part]:
-        g = self.layout
-        (f0, _), (_, r1) = g.front_y, g.rear_y
-        return {"part": _diamond(g.front_holes()[0], f0, r1 + g.side * 1.0, g.mid, PIN_SIZE)}
+def _hook(face: float, hole_z: float, band: tuple[float, float]) -> Part:
+    """A rigid hook, seated (`hooks.RackHook` in the rack frame): its peg rests on the hole's bottom edge and its
+    lip drops `HOOK_DROP` behind the flange. Its (x, z) profile is extruded across `band`."""
+    bottom = hole_z - SQUARE_HOLE / 2
+    top, lip = bottom + HOOK_PEG_HEIGHT, bottom - HOOK_DROP
+    catch = face + FLANGE_GAP
+    profile = [(face - 0.5, top), (catch + HOOK_LIP, top), (catch + HOOK_LIP, lip), (catch, lip), (catch, bottom)]
+    profile.append((face - 0.5, bottom))
+    y0, y1 = sorted(band)
+    face_ = Face(Wire.make_polygon([Vector(x, y0, z) for x, z in profile], close=True))
+    return extrude(face_, amount=y1 - y0, dir=(0, 1, 0))
 
 
 def tongue_spans(back: float) -> list[tuple[float, float]]:

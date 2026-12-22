@@ -2,13 +2,14 @@
 """Rear supports (four-post racks) and side-web clamps (two-post channel racks)."""
 
 import pytest
+from build123d import Location, Part, Vector
 
 from modularack.chassis import EarStyle, RackChassis
 from modularack.checks import check
 from modularack.fea import GRAVITY, SAFETY_FACTOR, chassis_mass
 from modularack.matrix import configurations
 from modularack.printability import overhangs
-from modularack.rear import OVERLAP, PIN_PITCH_FRONT, PIN_PITCH_REAR, RearLayout
+from modularack.rear import RearLayout
 from modularack.standards import RACK_19_INCH
 from modularack.web import PostChannel, WebClamp, clamp_reaction
 
@@ -23,25 +24,45 @@ def test_a_rear_supported_chassis_prints_and_assembles() -> None:
     chassis = _rear_chassis((520, 640))
     report = check(chassis)
     assert report.clean, report
-    for name in ("rear_arm_front", "rear_arm_rear", "rear_pin"):
+    assert not any(name.endswith("rear_pin") for name in chassis.children), "no printed pins (#76)"
+    for name in ("rear_arm_front", "rear_arm_rear"):
         for side in ("left", "right"):
             part = chassis.printable_parts()[f"{chassis.name}_{side}_{name}"]
             assert part.is_valid and len(part.solids()) == 1
             assert not overhangs(part)
 
 
-def test_the_vernier_locks_the_arms_at_every_millimetre_of_the_range() -> None:
+def _overlap(a: Part, b: Part) -> float:
+    common = a & b
+    return sum(solid.volume for solid in common.solids()) if common else 0.0
+
+
+def test_the_arms_slide_to_any_depth_in_the_range_with_nothing_to_set() -> None:
     chassis = _rear_chassis((520, 640))
-    arm = chassis.children[f"{chassis.name}_left_rear_arm_front"]
-    layout = arm.layout  # type: ignore[attr-defined]
+    front = chassis.children[f"{chassis.name}_left_rear_arm_front"]
+    rear = chassis.children[f"{chassis.name}_left_rear_arm_rear"]
+    layout = front.layout  # type: ignore[attr-defined]
     assert isinstance(layout, RearLayout)
-    front = layout.front_holes()
-    for extra in range(0, int(layout.span) + 1):
-        # Moving the rear arm back by `extra` moves its holes with it; some pair must line up within 0.5 mm.
-        rear = [x + extra for x in layout.rear_holes()]
-        assert min(abs(f - r) for f in front for r in rear) <= 0.5, extra
-    assert pytest.approx(1.0) == PIN_PITCH_FRONT - PIN_PITCH_REAR
-    assert OVERLAP >= PIN_PITCH_FRONT * PIN_PITCH_REAR
+    front_part, rear_part = front.solids()["part"], rear.solids()["part"]
+    (a, b), (s0, s1) = layout.tooth(), layout.slot()
+    for extra in range(0, int(layout.span) + 1, 10):
+        # A deeper rack moves the rear arm back by `extra`: its tooth stays in the slot, clear of its ends.
+        assert s0 <= a + extra and b + extra <= s1, extra
+        assert _overlap(rear_part.moved(Location(Vector(extra, 0, 0))), front_part) < 1e-3, extra
+    # The tooth carries the front arm: it can't drop, and it can't pull out of the slot sideways.
+    assert _overlap(front_part.moved(Location(Vector(0, 0, -1.0))), rear_part) > 1.0
+    assert _overlap(front_part.moved(Location(Vector(0, layout.side * 1.0, 0))), rear_part) > 1.0
+
+
+def test_the_rear_arm_hooks_behind_the_post_flange() -> None:
+    chassis = _rear_chassis((520, 640))
+    layout = chassis.children[f"{chassis.name}_left_rear_arm_rear"].layout  # type: ignore[attr-defined]
+    rear = chassis.children[f"{chassis.name}_left_rear_arm_rear"].solids()["part"]
+    box = rear.bounding_box()
+    # A lip reaches below the hole's bottom edge, behind the flange.
+    (z,) = layout.hole_heights()
+    assert box.min.Z < z - 9.525 / 2 - 1.0
+    assert box.max.X > layout.post_face[0] + 3.0
 
 
 def test_a_rack_depth_range_too_long_for_the_bed_is_refused() -> None:
