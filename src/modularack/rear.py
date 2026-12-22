@@ -204,7 +204,8 @@ class RearArm(Component):
             )
         a, b = g.slot()
         c = TOOTH_HEIGHT / 2 + SLOT_CLEARANCE
-        return arm - _box(a, b, y0 - 1, y1 + 1, g.mid - c, g.mid + c)
+        lo, hi = sorted((y0, y1))
+        return arm - _box(a, b, lo - 1, hi + 1, g.mid - c, g.mid + c)
 
     def _rear(self) -> Part:
         g = self.layout
