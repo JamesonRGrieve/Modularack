@@ -61,8 +61,8 @@ def test_the_rear_arm_hooks_behind_the_post_flange() -> None:
     box = rear.bounding_box()
     # A lip reaches below the hole's bottom edge, behind the flange.
     (z,) = layout.hole_heights()
-    assert box.min.Z < z - 9.525 / 2 - 1.0
-    assert box.max.X > layout.post_face[0] + 3.0
+    assert z - 9.525 / 2 - 1.0 > box.min.Z
+    assert layout.post_face[0] + 3.0 < box.max.X
 
 
 def test_a_rack_depth_range_too_long_for_the_bed_is_refused() -> None:

@@ -419,6 +419,7 @@ def _wedge(g: RailLayout, clearance: float, pocket: bool) -> Part:
 
     def floor(z: float, extra: float) -> float:
         return face - g.wedge_floor(z) - extra + c
+
     body = [(back, bottom), (floor(bottom, 0.0), bottom), (floor(top, 0.0), top), (back, top)]
     part = _xz_prism(body, ya, yb)
     mid, half = sum(g.wedge_y()) / 2, WEDGE_KEY / 2 - c
